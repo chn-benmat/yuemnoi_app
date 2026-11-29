@@ -1,10 +1,9 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
-
-import '../constants/colors.dart';
 
 class AppPermissionService {
   AppPermissionService._();
@@ -163,67 +162,26 @@ class AppPermissionService {
     required IconData icon,
     VoidCallback? customAction,
   }) async {
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+        return AppDialog(
+          icon: icon,
+          title: title,
+          message: message,
+          actions: AppDialogActions(
+            cancelLabel: 'ยกเลิก',
+            onCancel: () => Navigator.pop(dialogContext),
+            confirmLabel: 'เปิดการตั้งค่า',
+            onConfirm: () {
+              Navigator.pop(dialogContext);
+              if (customAction != null) {
+                customAction();
+              } else {
+                openAppSettings();
+              }
+            },
           ),
-          icon: CircleAvatar(
-            radius: 28,
-            backgroundColor: AppColors.primaryColor.withValues(alpha: 0.12),
-            child: Icon(icon, size: 30, color: AppColors.primaryColor),
-          ),
-          title: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          content: Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Colors.black87,
-              height: 1.4,
-            ),
-          ),
-          actionsAlignment: MainAxisAlignment.spaceEvenly,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
-                'ยกเลิก',
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryColor,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                elevation: 0,
-              ),
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                if (customAction != null) {
-                  customAction();
-                } else {
-                  openAppSettings();
-                }
-              },
-              child: const Text(
-                'เปิดการตั้งค่า',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
         );
       },
     );

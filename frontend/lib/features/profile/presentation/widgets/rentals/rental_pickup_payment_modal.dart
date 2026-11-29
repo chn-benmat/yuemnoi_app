@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -1542,62 +1543,21 @@ class _RentalCancellationModalState extends State<RentalCancellationModal> {
   Future<void> _submitCancellation() async {
     if (!_canSubmit) return;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
-      useRootNavigator: true,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444)),
-            SizedBox(width: 8),
-            Text(
-              'ยืนยันการยกเลิกการเช่า',
-              style: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
+      builder: (ctx) => AppDialog(
+        icon: Icons.warning_amber_rounded,
+        iconColor: AppDialog.errorColor,
+        title: 'ยืนยันการยกเลิกการเช่า',
+        message:
+            'คุณต้องการยกเลิกการเช่าอุปกรณ์นี้ใช่หรือไม่? ระบบจะบันทึกสาเหตุและรูปภาพหลักฐานไว้',
+        actions: AppDialogActions(
+          cancelLabel: 'ย้อนกลับ',
+          onCancel: () => Navigator.pop(ctx, false),
+          confirmLabel: 'ยืนยันยกเลิก',
+          tone: AppDialogTone.danger,
+          onConfirm: () => Navigator.pop(ctx, true),
         ),
-        content: const Text(
-          'คุณต้องการยกเลิกการเช่าอุปกรณ์นี้ใช่หรือไม่? ระบบจะบันทึกสาเหตุและรูปภาพหลักฐานไว้',
-          style: TextStyle(
-            fontFamily: AppTextStyles.fontFamily,
-            fontSize: 13.5,
-            color: Color(0xFF475569),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text(
-              'ย้อนกลับ',
-              style: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                color: Color(0xFF64748B),
-              ),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
-              'ยืนยันยกเลิก',
-              style: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
       ),
     );
 

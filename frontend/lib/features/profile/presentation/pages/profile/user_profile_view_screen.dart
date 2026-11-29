@@ -1,5 +1,6 @@
 import 'package:frontend/core/widgets/app_popup.dart';
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/services/skeleton_layout_cache.dart';
@@ -90,34 +91,18 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen> {
   }
 
   Future<void> _showMissingPhoneDialog() async {
-    final shouldAddPhone = await showDialog<bool>(
+    final shouldAddPhone = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'เพิ่มเบอร์โทรศัพท์',
-          style: TextStyle(
-            fontFamily: AppTextStyles.fontFamily,
-            fontWeight: FontWeight.w700,
-          ),
+      builder: (dialogContext) => AppDialog(
+        icon: Icons.phone_outlined,
+        title: 'เพิ่มเบอร์โทรศัพท์',
+        message: 'กรุณาใส่เบอร์โทรศัพท์สำหรับการติดต่อก่อนใช้งานแชท',
+        actions: AppDialogActions(
+          cancelLabel: 'ยกเลิก',
+          onCancel: () => Navigator.of(dialogContext).pop(false),
+          confirmLabel: 'เพิ่มเบอร์โทร',
+          onConfirm: () => Navigator.of(dialogContext).pop(true),
         ),
-        content: const Text(
-          'กรุณาใส่เบอร์โทรศัพท์สำหรับการติดต่อก่อนใช้งานแชท',
-          style: TextStyle(fontFamily: AppTextStyles.fontFamily),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('ยกเลิก', style: TextStyle(color: Colors.grey)),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primaryColor,
-            ),
-            child: const Text('เพิ่มเบอร์โทร'),
-          ),
-        ],
       ),
     );
 

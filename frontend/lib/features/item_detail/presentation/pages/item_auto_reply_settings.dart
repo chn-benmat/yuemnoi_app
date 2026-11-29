@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/constants/colors.dart';
@@ -47,21 +48,19 @@ class _ItemAutoReplyScreenState extends State<ItemAutoReplyScreen> {
   Future<void> _leave() async {
     if (_cubit.state.saving) return;
     if (_cubit.state.dirty) {
-      final discard = await showDialog<bool>(
+      final discard = await showAppDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('ยังไม่ได้บันทึกการตั้งค่า'),
-          content: const Text('ต้องการออกโดยไม่บันทึกการเปลี่ยนแปลงไหม'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('แก้ไขต่อ'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('ไม่บันทึก'),
-            ),
-          ],
+        builder: (context) => AppDialog(
+          icon: Icons.edit_note_rounded,
+          title: 'ยังไม่ได้บันทึกการตั้งค่า',
+          message: 'ต้องการออกโดยไม่บันทึกการเปลี่ยนแปลงไหม',
+          actions: AppDialogActions(
+            cancelLabel: 'แก้ไขต่อ',
+            onCancel: () => Navigator.pop(context, false),
+            confirmLabel: 'ไม่บันทึก',
+            tone: AppDialogTone.danger,
+            onConfirm: () => Navigator.pop(context, true),
+          ),
         ),
       );
       if (discard != true || !mounted) return;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 
 import '../../../../core/services/chat_pin_service.dart';
 import '../../domain/entities/chat_conversation.dart';
@@ -46,37 +47,23 @@ class ConversationActionSheet extends StatelessWidget {
   }
 
   static void _confirmDelete(BuildContext context, VoidCallback onConfirm) {
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'ลบการสนทนานี้หรือไม่?',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      builder: (dialogContext) => AppDialog(
+        icon: Icons.delete_outline_rounded,
+        iconColor: AppDialog.errorColor,
+        title: 'ลบการสนทนานี้หรือไม่?',
+        message: 'ข้อความทั้งหมดในการสนทนานี้จะถูกลบถาวร และไม่สามารถกู้คืนได้',
+        actions: AppDialogActions(
+          cancelLabel: 'ยกเลิก',
+          onCancel: () => Navigator.of(dialogContext).pop(),
+          confirmLabel: 'ลบแชท',
+          tone: AppDialogTone.danger,
+          onConfirm: () {
+            Navigator.of(dialogContext).pop();
+            onConfirm();
+          },
         ),
-        content: const Text(
-          'ข้อความทั้งหมดในการสนทนานี้จะถูกลบถาวร และไม่สามารถกู้คืนได้',
-          style: TextStyle(fontSize: 14, color: Color(0xFF4A4D52)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text(
-              'ยกเลิก',
-              style: TextStyle(color: Color(0xFF6B7280)),
-            ),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-            ),
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              onConfirm();
-            },
-            child: const Text('ลบแชท'),
-          ),
-        ],
       ),
     );
   }

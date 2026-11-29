@@ -40,6 +40,7 @@ import { groupSeries, type Group } from "@/lib/reports";
 import Overview from "./overview";
 import Identity from "./identity";
 import { ComplaintDialog, complaintOutcomes } from "./complaint-dialog";
+import { ItemDialog, imageUrls, itemStatus, type ItemAction } from "./item-dialog";
 import {
   DataTable,
   Badge,
@@ -66,20 +67,7 @@ const dateColumn: Column = {
   render: (r) => date(r.created_at),
 };
 function ImagePreview({ value, label }: { value: unknown; label: string }) {
-  let images: string[] = [];
-  if (Array.isArray(value)) {
-    images = value.filter((url): url is string => typeof url === "string");
-  } else if (typeof value === "string" && value.trim()) {
-    const trimmed = value.trim();
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      images = Array.isArray(parsed)
-        ? parsed.filter((url): url is string => typeof url === "string")
-        : [trimmed];
-    } catch {
-      images = trimmed.split(",").map((url) => url.trim()).filter(Boolean);
-    }
-  }
+  const images = imageUrls(value);
   if (images.length === 0) return <span className="muted">ไม่มีรูปภาพ</span>;
   return (
     <div style={{ display: "flex", gap: 6 }}>
@@ -139,15 +127,7 @@ const columns: Record<string, Column[]> = {
       key: "status",
       label: "สถานะ",
       render: (r) => (
-        <Badge
-          value={
-            r.status === "pending_review" || r.status === "rejected"
-              ? r.status
-              : r.moderation_hidden
-                ? "ซ่อน"
-                : r.status
-          }
-        />
+        <Badge value={itemStatus(r)} />
       ),
     },
     dateColumn,
@@ -261,6 +241,7 @@ export default function Dashboard({
   const [to, setTo] = useState("");
   const [operation, setOperation] = useState<Operation | null>(null);
   const [complaint, setComplaint] = useState<Row | null>(null);
+  const [item, setItem] = useState<Row | null>(null);
   const [message, setMessage] = useState("");
   const [approvingItemId, setApprovingItemId] = useState<string | null>(null);
   useEffect(() => {
@@ -374,6 +355,7 @@ export default function Dashboard({
           reason: "อนุมัติและโพสต์ประกาศ",
         }),
       });
+      setItem(null);
       setMessage("อนุมัติและโพสต์ประกาศเรียบร้อยแล้ว");
       result.reload();
     } catch (error) {
@@ -381,6 +363,23 @@ export default function Dashboard({
     } finally {
       setApprovingItemId(null);
     }
+  }
+  function itemAction(r: Row, kind: ItemAction) {
+    if (kind === "approve") {
+      void approveItem(r);
+      return;
+    }
+    // ปิดหน้ารายละเอียดก่อนเปิดกล่องยืนยัน เพื่อไม่ให้ modal ซ้อนกันสองชั้น
+    setItem(null);
+    if (kind === "reject")
+      action(r, "review-item", "ปฏิเสธประกาศ", { decision: "rejected" });
+    else
+      action(
+        r,
+        "hide-item",
+        r.moderation_hidden ? "แสดงรายการอีกครั้ง" : "ซ่อนรายการ",
+        { enabled: !r.moderation_hidden },
+      );
   }
   function rowActions(r: Row) {
     if (section === "users")
@@ -411,36 +410,20 @@ export default function Dashboard({
           )}
         </>
       );
-    if (section === "items" && r.status === "pending_review")
+    if (section === "items")
       return (
-        <>
-          <button
-            disabled={preview || approvingItemId !== null}
-            onClick={() => void approveItem(r)}
-          >
-            {approvingItemId === String(r.id) ? "กำลังอนุมัติ…" : "อนุมัติและโพสต์"}
-          </button>
-          <button
-            disabled={preview}
-            onClick={() =>
-              action(r, "review-item", "ปฏิเสธประกาศ", {
-                decision: "rejected",
-              })
-            }
-          >
-            ปฏิเสธ
-          </button>
-        </>
+        <button onClick={() => setItem(r)}>
+          จัดการ
+        </button>
       );
-    if (section === "items" && r.status === "rejected") return null;
-    if (section === "items" || section === "reviews")
+    if (section === "reviews")
       return (
         <button
           disabled={preview}
           onClick={() =>
             action(
               r,
-              section === "items" ? "hide-item" : "hide-review",
+              "hide-review",
               r.moderation_hidden ? "แสดงรายการอีกครั้ง" : "ซ่อนรายการ",
               { enabled: !r.moderation_hidden },
             )
@@ -879,6 +862,15 @@ export default function Dashboard({
           setMessage("บันทึกการดำเนินงานเรียบร้อยแล้ว");
         }}
       />
+      {item && (
+        <ItemDialog
+          row={item}
+          preview={preview}
+          busy={approvingItemId !== null}
+          onClose={() => setItem(null)}
+          onAction={(kind) => itemAction(item, kind)}
+        />
+      )}
       {complaint && (
         <ComplaintDialog
           row={complaint}

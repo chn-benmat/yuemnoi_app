@@ -522,8 +522,8 @@ void main() {
       await tester.tap(find.text('ส่งรายงาน'));
       await tester.pumpAndSettle();
 
-      final sending = tester.widget<TextButton>(
-        find.widgetWithText(TextButton, 'กำลังส่งรายงาน…'),
+      final sending = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'กำลังส่งรายงาน…'),
       );
       expect(sending.onPressed, isNull);
       verify(

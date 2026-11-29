@@ -1,6 +1,7 @@
 import 'package:frontend/core/widgets/app_popup.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -121,23 +122,21 @@ class _IdentityPageState extends State<IdentityPage> {
   Future<void> _back() async {
     if (_cubit.state.busy || _capturing) return;
     if (_draft) {
-      final leave = await showDialog<bool>(
+      final leave = await showAppDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('ออกจากขั้นตอนนี้?'),
-          content: const Text(
-            'รูปและข้อมูลที่ยังไม่ส่งจะถูกล้าง เมื่อกลับมาต้องถ่ายและกรอกใหม่',
+        builder: (context) => AppDialog(
+          icon: Icons.logout_rounded,
+          iconColor: AppDialog.errorColor,
+          title: 'ออกจากขั้นตอนนี้?',
+          message:
+              'รูปและข้อมูลที่ยังไม่ส่งจะถูกล้าง เมื่อกลับมาต้องถ่ายและกรอกใหม่',
+          actions: AppDialogActions(
+            cancelLabel: 'ทำต่อ',
+            onCancel: () => Navigator.pop(context, false),
+            confirmLabel: 'ออกและล้างข้อมูล',
+            tone: AppDialogTone.danger,
+            onConfirm: () => Navigator.pop(context, true),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('ทำต่อ'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('ออกและล้างข้อมูล'),
-            ),
-          ],
         ),
       );
       if (leave != true || !mounted) return;

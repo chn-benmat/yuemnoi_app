@@ -2,6 +2,7 @@ import 'package:frontend/core/widgets/app_popup.dart';
 import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -294,49 +295,17 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
     }
 
     if (_isBeforeMeetupDate) {
-      showDialog<void>(
+      showAppDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+        builder: (ctx) => AppDialog(
+          icon: Icons.calendar_today_rounded,
+          title: 'ยังไม่ถึงเวลาเริ่มเช่า',
+          message:
+              'กำหนดเริ่มเช่า ${_startDate != null ? DateFormat('d MMMM yyyy เวลา HH:mm', 'th').format(_startDate!.toLocal()) : 'ตามที่ตกลง'} น.\n\nระบบจะเปิดให้ตรวจรับอุปกรณ์เมื่อถึงเวลานัด',
+          actions: AppDialogActions(
+            confirmLabel: 'เข้าใจแล้ว',
+            onConfirm: () => Navigator.pop(ctx),
           ),
-          title: Row(
-            children: [
-              const Icon(
-                Icons.calendar_today_rounded,
-                color: Color(0xFF2563EB),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'ยังไม่ถึงเวลาเริ่มเช่า',
-                style: const TextStyle(
-                  fontFamily: AppTextStyles.fontFamily,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 17,
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            'กำหนดเริ่มเช่า ${_startDate != null ? DateFormat('d MMMM yyyy เวลา HH:mm', 'th').format(_startDate!.toLocal()) : 'ตามที่ตกลง'} น.\n\nระบบจะเปิดให้ตรวจรับอุปกรณ์เมื่อถึงเวลานัด',
-            style: const TextStyle(
-              fontFamily: AppTextStyles.fontFamily,
-              fontSize: 13.5,
-              height: 1.5,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text(
-                'เข้าใจแล้ว',
-                style: TextStyle(
-                  fontFamily: AppTextStyles.fontFamily,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
         ),
       );
       return;

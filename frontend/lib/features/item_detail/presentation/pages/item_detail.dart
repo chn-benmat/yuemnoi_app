@@ -19,6 +19,7 @@ import '../../../profile/data/datasources/profile_remote_data_source.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/navigation/item_deep_link.dart';
+import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_page_header.dart';
 import '../../../../core/widgets/product_card_grid.dart';
 import '../../../../core/widgets/product_listing_card.dart';
@@ -178,28 +179,18 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 
   Future<void> _showMissingPhoneDialog() async {
-    final shouldAddPhone = await showDialog<bool>(
+    final shouldAddPhone = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'เพิ่มเบอร์โทรศัพท์',
-          style: TextStyle(fontWeight: FontWeight.w700),
+      builder: (dialogContext) => AppDialog(
+        icon: Icons.phone_outlined,
+        title: 'เพิ่มเบอร์โทรศัพท์',
+        message: 'กรุณาใส่เบอร์โทรศัพท์สำหรับการติดต่อ',
+        actions: AppDialogActions(
+          cancelLabel: 'ยกเลิก',
+          onCancel: () => Navigator.of(dialogContext).pop(false),
+          confirmLabel: 'เพิ่มเบอร์โทร',
+          onConfirm: () => Navigator.of(dialogContext).pop(true),
         ),
-        content: const Text('กรุณาใส่เบอร์โทรศัพท์สำหรับการติดต่อ'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('ยกเลิก', style: TextStyle(color: Colors.grey)),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primaryColor,
-            ),
-            child: const Text('เพิ่มเบอร์โทร'),
-          ),
-        ],
       ),
     );
 
@@ -421,7 +412,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       message: 'กรุณาเข้าสู่ระบบก่อนส่งเรื่องให้เจ้าหน้าที่ตรวจสอบ',
     );
     if (!authed || !mounted) return;
-    final submitted = await showDialog<bool>(
+    final submitted = await showAppDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => ItemComplaintDialog(

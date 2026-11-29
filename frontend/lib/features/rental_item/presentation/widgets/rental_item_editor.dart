@@ -1,6 +1,7 @@
 import 'package:frontend/core/widgets/app_popup.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/constants/colors.dart';
@@ -152,21 +153,19 @@ class _RentalItemEditorState extends State<RentalItemEditor> {
     if (_busy || _askingToLeave) return;
     if (_dirty && !_allowExit) {
       _askingToLeave = true;
-      final discard = await showDialog<bool>(
+      final discard = await showAppDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('ออกโดยไม่บันทึก?'),
-          content: const Text('ข้อมูลที่กรอกและรูปภาพที่เปลี่ยนจะหายไป'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('ทิ้งการแก้ไข'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('กรอกต่อ'),
-            ),
-          ],
+        builder: (context) => AppDialog(
+          icon: Icons.edit_note_rounded,
+          title: 'ออกโดยไม่บันทึก?',
+          message: 'ข้อมูลที่กรอกและรูปภาพที่เปลี่ยนจะหายไป',
+          // ปุ่มหลักคือ "กรอกต่อ" เพื่อกันการทิ้งข้อมูลโดยไม่ตั้งใจ
+          actions: AppDialogActions(
+            cancelLabel: 'ทิ้งการแก้ไข',
+            onCancel: () => Navigator.of(context).pop(true),
+            confirmLabel: 'กรอกต่อ',
+            onConfirm: () => Navigator.of(context).pop(false),
+          ),
         ),
       );
       _askingToLeave = false;
@@ -282,7 +281,7 @@ class _RentalItemEditorState extends State<RentalItemEditor> {
     final draft = _value;
     setState(() => _showingConfirmation = true);
     var answered = false;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) {
         void answer(bool value) {
@@ -291,29 +290,24 @@ class _RentalItemEditorState extends State<RentalItemEditor> {
           Navigator.of(dialogContext).pop(value);
         }
 
-        return AlertDialog(
-          title: Text(
-            widget.isEditing
-                ? 'ยืนยันการบันทึกการแก้ไข?'
-                : 'ยืนยันการเพิ่มอุปกรณ์?',
+        return AppDialog(
+          icon: widget.isEditing
+              ? Icons.save_outlined
+              : Icons.add_business_outlined,
+          title: widget.isEditing
+              ? 'ยืนยันการบันทึกการแก้ไข?'
+              : 'ยืนยันการเพิ่มอุปกรณ์?',
+          message: widget.isEditing
+              ? 'ต้องการบันทึกการเปลี่ยนแปลงของ “${draft.name}” ใช่ไหม?'
+              : 'ต้องการเพิ่ม “${draft.name}” เพื่อเปิดให้เช่าใช่ไหม?',
+          actions: AppDialogActions(
+            cancelKey: const Key('rental-confirm-cancel'),
+            cancelLabel: 'ยกเลิก',
+            onCancel: () => answer(false),
+            confirmKey: const Key('rental-confirm-submit'),
+            confirmLabel: 'ยืนยัน',
+            onConfirm: () => answer(true),
           ),
-          content: Text(
-            widget.isEditing
-                ? 'ต้องการบันทึกการเปลี่ยนแปลงของ “${draft.name}” ใช่ไหม?'
-                : 'ต้องการเพิ่ม “${draft.name}” เพื่อเปิดให้เช่าใช่ไหม?',
-          ),
-          actions: [
-            TextButton(
-              key: const Key('rental-confirm-cancel'),
-              onPressed: () => answer(false),
-              child: const Text('ยกเลิก'),
-            ),
-            FilledButton(
-              key: const Key('rental-confirm-submit'),
-              onPressed: () => answer(true),
-              child: const Text('ยืนยัน'),
-            ),
-          ],
         );
       },
     );

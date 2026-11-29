@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:frontend/core/widgets/app_popup.dart';
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
@@ -174,22 +175,18 @@ class _IdentityAccountPageState extends State<IdentityAccountPage> {
     String confirm,
   ) async {
     _dialogOpen = true;
-    final result = await showDialog<bool>(
+    final result = await showAppDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(confirm),
-          ),
-        ],
+      builder: (dialog) => AppDialog(
+        icon: Icons.help_outline_rounded,
+        title: title,
+        message: body,
+        actions: AppDialogActions(
+          cancelLabel: cancel,
+          onCancel: () => Navigator.pop(dialog, false),
+          confirmLabel: confirm,
+          onConfirm: () => Navigator.pop(dialog, true),
+        ),
       ),
     );
     _dialogOpen = false;
