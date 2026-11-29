@@ -1,11 +1,11 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../../../core/widgets/pickup_location_field.dart';
 
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/skeleton_shimmer.dart';
 import '../../../../core/widgets/rental_penalty_summary.dart';
+import 'item_detail_rates.dart';
 import '../../domain/entities/item_detail.dart';
 import 'full_screen_image_viewer.dart';
 import 'owner_item_controls.dart';
@@ -76,39 +76,7 @@ class OwnerItemDetailView extends StatelessWidget {
                           ),
                         ],
                         const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 20,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            for (final (price, unit) in [
-                              (item.price, item.unitLabel),
-                              if (item.additionalDailyPrice
-                                  case final dailyPrice?)
-                                (dailyPrice, 'วัน'),
-                            ])
-                              Text.rich(
-                                TextSpan(
-                                  text:
-                                      '฿${NumberFormat('#,##0.##', 'th').format(price)}',
-                                  children: [
-                                    TextSpan(
-                                      text: ' / $unit',
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w400,
-                                        color: Color(0xFF817A91),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                style: const TextStyle(
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                          ],
-                        ),
+                        ItemDetailRates(item: item),
                       ],
                     ),
                   ),

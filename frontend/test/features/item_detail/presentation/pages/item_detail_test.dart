@@ -192,9 +192,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     await pumpDetail(tester, isOwner: false, dualPricing: true, textScale: 1.3);
-    expect(find.text('ค่าเช่า / ชั่วโมง'), findsOneWidget);
-    expect(find.text('฿75'), findsOneWidget);
-    expect(find.text('฿410 / วัน'), findsOneWidget);
+    expect(find.text('ต่อชั่วโมง').hitTestable(), findsOneWidget);
+    expect(find.text('฿75').hitTestable(), findsOneWidget);
+    expect(find.text('ต่อวัน').hitTestable(), findsOneWidget);
+    expect(find.text('฿410').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
     expect(tester.takeException(), isNull);
   });
 
