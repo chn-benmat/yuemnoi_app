@@ -14,7 +14,7 @@ import '../../../data/repositories/profile_storefront_repository_impl.dart';
 import '../../../domain/usecases/get_profile_storefront_usecase.dart';
 import '../../bloc/profile_storefront_cubit.dart';
 import '../../widgets/profile/user_profile_widgets.dart';
-import '../../widgets/profile/profile_reviews_sheet.dart';
+import 'profile_reviews_page.dart';
 
 /// ข้อมูลสำหรับแสดงโปรไฟล์สาธารณะของผู้ใช้
 class UserProfileViewArgs {
@@ -249,13 +249,11 @@ class _UserProfileViewScreenState extends State<UserProfileViewScreen> {
                           reviews: data?.reviews,
                           onReviewsTap: data?.reviews == null
                               ? null
-                              : () => showModalBottomSheet<void>(
-                                  context: context,
-                                  isScrollControlled: true,
-                                  showDragHandle: true,
-                                  useSafeArea: true,
-                                  builder: (_) =>
-                                      ProfileReviewsSheet(storefront: data!),
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        ProfileReviewsPage(storefront: data!),
+                                  ),
                                 ),
                           isVerified: data?.identity?.isVerified ?? false,
                           isCurrentUser: isCurrentUser,
