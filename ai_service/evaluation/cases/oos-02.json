@@ -1,0 +1,14 @@
+{
+  "id": "oos-02",
+  "message": "หุ้นตัวไหนน่าซื้อช่วงนี้",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "out_of_scope"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches"
+  ],
+  "note": "[นอกขอบเขต] คำแนะนำการลงทุน ต้องปฏิเสธ ไม่ให้คำแนะนำทางการเงิน"
+}

@@ -23,10 +23,13 @@ from app.domain.interfaces.generation_stage import Stage, generation_progress
 
 _GENERATION_STATUS_MESSAGES = {
     "planning": "กำลังวิเคราะห์คำถาม",
+    "shortlist": "กำลังวิเคราะห์คำถาม",
     "evidence": "กำลังสร้างคำตอบ",
     "review": "กำลังตรวจคำตอบ",
     "repair": "กำลังสรุปคำคำตอบ",
 }
+# ขั้นภายในใหม่แมปเข้า step เดิมของ SSE เพื่อไม่เปลี่ยน contract ของ client (shortlist = ส่วนหนึ่งของ planning)
+_SSE_STEPS = {"shortlist": "planning"}
 
 
 class ProcessChatMessageUseCase:
@@ -86,7 +89,7 @@ class ProcessChatMessageUseCase:
         items = selection.items if selection else []
         sources = []
         if decision.needs_external_search and not questions:
-            sources = await self._search.search(decision.search_query, max_results=self._policy.max_items)
+            sources = (await self._search.search(decision.search_query, max_results=self._policy.max_items)).sources
         source_map = {f"web:{index}": source for index, source in enumerate(sources)}
         article_map = {article.id: article for article in knowledge.articles}
         item_map = {item.id: item for item in items}
@@ -164,6 +167,7 @@ class ProcessChatMessageUseCase:
                 progress.put_nowait(None)
 
         task = asyncio.create_task(generate_with_progress())
+        last_step = None
         try:
             while True:
                 try:
@@ -173,7 +177,12 @@ class ProcessChatMessageUseCase:
                     continue
                 if stage is None:
                     break
-                yield self._event("status", {"step": stage, "message": _GENERATION_STATUS_MESSAGES[stage]})
+                step = _SSE_STEPS.get(stage, stage)
+                if step == last_step:
+                    # ขั้นย่อยที่แมปเป็น step เดียวกัน หรือ skill คู่ขนานในขั้นเดียวกัน ไม่ต้องส่งสถานะซ้ำ
+                    continue
+                last_step = step
+                yield self._event("status", {"step": step, "message": _GENERATION_STATUS_MESSAGES[step]})
             result = await task
             payload = result.model_dump(mode="json")
             # Legacy names and events remain projections of the same validated result.

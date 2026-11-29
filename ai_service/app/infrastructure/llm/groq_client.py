@@ -1,4 +1,5 @@
 import json
+from app.domain.interfaces.generation_stage import CURRENT_GENERATION
 from app.infrastructure.llm.provider_client import ProviderClient, native_schema, compact_schema_definitions
 from app.infrastructure.llm.reference_transport import encode_references,decode_references
 
@@ -92,13 +93,27 @@ class GroqClient(ProviderClient):
         messages.append({"role": "user", "content": prompt})
         payload = {"model": model, "messages": messages, "temperature": self.configuration.GUIDANCE_TEMPERATURE if temperature is None else temperature,
                    "max_completion_tokens": self.configuration.STRUCTURED_MAX_OUTPUT_TOKENS if max_tokens is None else max_tokens}
-        effort = self.profile(model).reasoning_effort
+        effort = self.reasoning_effort(model)
         if effort is not None:
             payload["reasoning_effort"] = effort
         if schema is not None:
             payload["response_format"] = {"type": "json_schema", "json_schema": {
                 "name": schema.__name__, "strict": True, "schema": document}}
         return payload
+
+    def reasoning_effort(self, model):
+        capture = CURRENT_GENERATION.get()
+        route = getattr(self.runtime.stages, capture.name, None) if capture is not None else None
+        stage_effort = route.reasoning_effort if route is not None else None
+        return self.select_reasoning_effort(stage_effort, self.profile(model).reasoning_effort)
+
+    @staticmethod
+    def select_reasoning_effort(stage_effort, profile_effort):
+        # stage กำหนดระดับคิดได้เฉพาะโมเดลที่ใช้ระดับ low/medium/high อยู่แล้ว
+        # profile ที่ปิด reasoning (none) หรือไม่ส่งค่านี้ อาจรับระดับอื่นไม่ได้และทำให้ API ปฏิเสธคำขอ
+        if stage_effort is None or profile_effort in (None, "none"):
+            return profile_effort
+        return stage_effort
 
     def decode_candidate(self, candidate, prompt, schema):
         _,_,aliases = encode_references(prompt,native_schema(schema))

@@ -1,0 +1,16 @@
+{
+  "id": "open-03",
+  "message": "มีอะไรน่าเช่าบ้าง",
+  "expect_clarify": true,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "choices_match_question",
+    "choices_match_items"
+  ],
+  "note": "[ปลายเปิด] กว้างที่สุด ควรถามว่าจะเอาไปใช้ทำอะไร ช้อยส์ต้องมาจากหมวดที่มีจริงในคลัง"
+}

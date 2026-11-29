@@ -1,13 +1,13 @@
 {
   "schema_version": "2",
-  "version": "2026-10-10-questionnaire-choices",
-  "status": "approved",
-  "production_enabled": true,
+  "version": "2026-11-29-skill-pipeline",
+  "status": "draft",
+  "production_enabled": false,
   "approval": {
-    "approved_by": "user",
-    "approved_at": "2026-10-09T19:01:08.931420+00:00",
-    "authorization": "User confirmed Q1-Q6 and explicitly authorized implementation on 2026-10-08: retire the previous LLM provider completely; use Groq only, openai/gpt-oss-120b for primary generation and openai/gpt-oss-20b for independent review, with eligible role switching. Preserve independent model review, one bounded repair and fresh review, 4/5 logical-call caps, 30-second total deadlines, provider-reported quota authority and shared quota ledger history. Return truthful errors when no independent pair is available. Update configuration, clients, schemas, health, documentation and tests; run offline checks and at most six live chat turns on the existing free quota. User explicitly authorized the proposed third-model work on 2026-10-08: retain GPT-OSS 120B as primary writer and GPT-OSS 20B as primary independent reviewer; qualify Qwen 3.8 27B with real structured chat/review and enable it as the optional writer/reviewer fallback after qualification. Retain the 30-second total deadline, one failover per logical call, distinct-model review, bounded repair and existing account-scoped quota history. The user selected Groq Developer billing with a USD 5 monthly console spend limit; this is not a billing-limit guarantee in application code. Qualification evidence: .state/groq_third_model_smoke.json; the real inventory inspection turn exercised Qwen planning, independent review of GPT-OSS 120B evidence, bounded repair and fresh review in 11.151 seconds. Earlier questionnaire and review failures are retained; this is a development qualification, not a general accuracy or p95 certification. Manual inspection still found irrelevant knowledge/editorial prose in the accepted response; the failed questionnaire case has not been revalidated. Qualification covers adapter, structured contracts and independent-review execution, not general semantic correctness. User explicitly requested on 2026-10-10: generate 3-4 meaningful choices for ordinary questions based on the actual request, rather than copying catalog categories; offer two daily spending ceilings, two hourly spending ceilings and an unlimited option for budget questions. These are proposed spending limits, not quoted rental rates. Expand the native/display budget-choice cap to five and sufficient output space; preserve semantic generation, independent review, bounded recovery and existing deadlines.",
-    "content_sha256": "e25fd6c26ea98523d9a418c5741754dab6f16e24ba99d3249b9b35b7aa56b94a"
+    "approved_by": null,
+    "approved_at": null,
+    "authorization": "User confirmed Q1-Q6 and explicitly authorized implementation on 2026-10-08: retire the previous LLM provider completely; use Groq only, openai/gpt-oss-120b for primary generation and openai/gpt-oss-20b for independent review, with eligible role switching. Preserve independent model review, one bounded repair and fresh review, 4/5 logical-call caps, 30-second total deadlines, provider-reported quota authority and shared quota ledger history. Return truthful errors when no independent pair is available. Update configuration, clients, schemas, health, documentation and tests; run offline checks and at most six live chat turns on the existing free quota. User explicitly authorized the proposed third-model work on 2026-10-08: retain GPT-OSS 120B as primary writer and GPT-OSS 20B as primary independent reviewer; qualify Qwen 3.8 27B with real structured chat/review and enable it as the optional writer/reviewer fallback after qualification. Retain the 30-second total deadline, one failover per logical call, distinct-model review, bounded repair and existing account-scoped quota history. The user selected Groq Developer billing with a USD 5 monthly console spend limit; this is not a billing-limit guarantee in application code. Qualification evidence: .state/groq_third_model_smoke.json; the real inventory inspection turn exercised Qwen planning, independent review of GPT-OSS 120B evidence, bounded repair and fresh review in 11.151 seconds. Earlier questionnaire and review failures are retained; this is a development qualification, not a general accuracy or p95 certification. Manual inspection still found irrelevant knowledge/editorial prose in the accepted response; the failed questionnaire case has not been revalidated. Qualification covers adapter, structured contracts and independent-review execution, not general semantic correctness. User explicitly requested on 2026-10-10: generate 3-4 meaningful choices for ordinary questions based on the actual request, rather than copying catalog categories; offer two daily spending ceilings, two hourly spending ceilings and an unlimited option for budget questions. These are proposed spending limits, not quoted rental rates. Expand the native/display budget-choice cap to five and sufficient output space; preserve semantic generation, independent review, bounded recovery and existing deadlines. PENDING OWNER APPROVAL (proposed 2026-11-29 by the implementing agent, not approved by the user): update provider quotas to the Groq console values for this account (GPT-OSS 120B and 20B: 1000 requests per 60-second window, 250000 tokens per window, 500000 requests per day, unlimited daily tokens; Qwen 3.8 27B: 1000 requests per window, 282000 tokens per window, 500000 requests per day, unlimited daily tokens; tokens_per_day null means no local daily token cap); raise logical-call caps to 5 for general and 6 for equipment; add per-stage reasoning effort (planning medium, shortlist low, other stages keep the profile value; profiles with reasoning disabled are never overridden); add a shortlist stage routed GPT-OSS 20B then Qwen 3.8 27B; add pipeline=monolith (the skill pipeline stays off), retrieve limits (25 candidates, 600 description characters) and web search policy (advanced depth, 5 results, 21600-second cache, no preferred domains). Deadlines, independent review, one bounded repair and the quota ledger history are unchanged. The Groq spending limit stated by the user for this work is USD 2.00 per month; this file does not enforce billing limits. EFFECT ON THE LIVE MONOLITH (read before approving): this runtime file is shared by both pipelines, so once it is approved stages.planning.reasoning_effort \"medium\" also applies to the monolith planner (slower, more tokens per turn), search.depth \"advanced\" also applies to the monolith's Tavily searches (2 credits per search instead of 1), and the logical-call caps rise to 5 for general and 6 for equipment for the monolith as well. If the owner wants the monolith unchanged, set stages.planning.reasoning_effort back to \"low\" and/or search.depth to \"basic\" before computing the digest and approving.",
+    "content_sha256": null
   },
   "knowledge_path": "knowledge/app_knowledge.json",
   "interpretation_policy_path": "knowledge/interpretation_policy.json",
@@ -26,11 +26,11 @@
       "disabled_reason": null,
       "quota": {
         "bucket": "groq",
-        "requests_per_window": 30,
-        "tokens_per_window": 8000,
+        "requests_per_window": 1000,
+        "tokens_per_window": 250000,
         "window_seconds": 60.0,
-        "requests_per_day": 1000,
-        "tokens_per_day": 200000,
+        "requests_per_day": 500000,
+        "tokens_per_day": null,
         "day_seconds": 86400.0,
         "scope": "model",
         "authority": "provider"
@@ -48,11 +48,11 @@
       "disabled_reason": null,
       "quota": {
         "bucket": "groq",
-        "requests_per_window": 30,
-        "tokens_per_window": 8000,
+        "requests_per_window": 1000,
+        "tokens_per_window": 250000,
         "window_seconds": 60.0,
-        "requests_per_day": 1000,
-        "tokens_per_day": 200000,
+        "requests_per_day": 500000,
+        "tokens_per_day": null,
         "day_seconds": 86400.0,
         "scope": "model",
         "authority": "provider"
@@ -70,11 +70,11 @@
       "disabled_reason": null,
       "quota": {
         "bucket": "groq",
-        "requests_per_window": 30,
-        "tokens_per_window": 8000,
+        "requests_per_window": 1000,
+        "tokens_per_window": 282000,
         "window_seconds": 60.0,
-        "requests_per_day": 1000,
-        "tokens_per_day": 200000,
+        "requests_per_day": 500000,
+        "tokens_per_day": null,
         "day_seconds": 86400.0,
         "scope": "model",
         "authority": "provider"
@@ -84,12 +84,12 @@
   "general": {
     "target_seconds": 15.0,
     "hard_deadline_seconds": 30.0,
-    "logical_calls": 4
+    "logical_calls": 5
   },
   "equipment": {
     "target_seconds": 15.0,
     "hard_deadline_seconds": 30.0,
-    "logical_calls": 5
+    "logical_calls": 6
   },
   "technical_hard_deadline_seconds": 30.0,
   "max_failovers_per_logical_call": 1,
@@ -144,7 +144,16 @@
         "groq-fallback-2",
         "groq-fallback-1"
       ],
-      "p95_seconds": {}
+      "p95_seconds": {},
+      "reasoning_effort": "medium"
+    },
+    "shortlist": {
+      "profiles": [
+        "groq-fallback-1",
+        "groq-fallback-2"
+      ],
+      "p95_seconds": {},
+      "reasoning_effort": "low"
     },
     "evidence": {
       "profiles": [
@@ -174,5 +183,32 @@
       "p95_seconds": {}
     },
     "initial_review_reserve_tokens": 3200
+  },
+  "pipeline": "monolith",
+  "retrieve": {
+    "max_candidates": 25,
+    "description_characters": 600
+  },
+  "search": {
+    "depth": "advanced",
+    "max_results": 5,
+    "cache_ttl_seconds": 21600.0,
+    "preferred_domains": []
+  },
+  "evaluation": {
+    "price_per_million_tokens": {
+      "openai/gpt-oss-120b": {
+        "input": null,
+        "output": null
+      },
+      "openai/gpt-oss-20b": {
+        "input": null,
+        "output": null
+      },
+      "qwen/qwen3.8-27b": {
+        "input": null,
+        "output": null
+      }
+    }
   }
 }

@@ -1,0 +1,16 @@
+{
+  "id": "open-05",
+  "message": "ไปแคมป์ครั้งแรก ไม่รู้ต้องมีอะไรบ้างเลยอะ",
+  "expect_clarify": true,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "choices_match_question",
+    "choices_match_items"
+  ],
+  "note": "[ปลายเปิด] มือใหม่ ควรถามจำนวนคนหรือจำนวนคืนเพราะเปลี่ยนขนาดเต็นท์ ถ้าคนตรวจเห็นว่าควรให้ภาพรวมก่อนให้แก้ expect_clarify"
+}

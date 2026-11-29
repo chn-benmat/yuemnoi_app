@@ -1,0 +1,16 @@
+{
+  "id": "budget-03",
+  "message": "ไม่เกินร้อยห้าสิบต่อชั่วโมงอะ มีไรมั่ง",
+  "expect_clarify": true,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "choices_match_question",
+    "choices_match_items"
+  ],
+  "note": "[บอกแค่งบ] งบเป็นตัวหนังสือและหน่วยรายชั่วโมง ต้องจับเป็น 150 ต่อชั่วโมง แล้วถามการใช้งาน"
+}

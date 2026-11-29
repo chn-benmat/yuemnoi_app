@@ -30,12 +30,16 @@ def visible_text_fields(draft):
 
 
 class ResponseReviewService:
-    def __init__(self, llm, instruction, temperature, context_limits=None, *, choice_policy=None):
+    def __init__(self, llm, instruction, temperature, context_limits=None, *, choice_policy=None,
+                 review_schema=NativeResponseReview):
         self.llm, self.instruction, self.temperature = llm, instruction, temperature
         self.context_limits = context_limits
         self.choice_policy = choice_policy
+        # pipeline เดิมใช้ schema เดิมเสมอ skill pipeline ส่ง subclass ที่มี check request_understood เพิ่ม
+        self.review_schema = review_schema
 
-    async def execute(self, request, draft, writers, catalog, articles, web, *, recovery_request=None, catalog_summary=None):
+    async def execute(self, request, draft, writers, catalog, articles, web, *, recovery_request=None, catalog_summary=None,
+                      choice_evidence=None):
         if not writers or any(writer is None for writer in writers):
             raise GuidanceGenerationError("review_provenance_unavailable")
         data = draft.model_dump(mode="json")
@@ -71,7 +75,7 @@ class ResponseReviewService:
                     raise PydanticCustomError('review_surface_coverage_incomplete', 'An approval must cover every visible surface group')
         # ตรวจ pointer ทุกตำแหน่งกับ draft จริงหลัง decode แทน enum ขนาดใหญ่
         # เพื่อให้อ้างฟิลด์ย่อยได้โดยไม่ทำให้ schema กินงบทั้ง request
-        schema = validated_schema(NativeResponseReview, validate)
+        schema = validated_schema(self.review_schema, validate)
         with generation_stage("review", excluded_models=writers, recovery_request=recovery_request) as capture:
             review = await self.llm.generate_structured(prompt=json.dumps(compact_planning_input({
                 "request": request_data, "draft": projected, "draft_references": draft_references, 'surface_groups': groups,
@@ -81,6 +85,8 @@ class ResponseReviewService:
                 **({'catalog_summary': catalog_summary} if catalog_summary is not None
                    else {'catalog': catalog_evidence(catalog,draft)}),
                 "approved_articles": articles, "search_evidence": web,
+                # หลักฐานส่วนตัวของผู้ตรวจ: สินค้าที่แต่ละช้อยส์อ้าง ส่งเฉพาะเมื่อผู้เรียกให้มา prompt ของ monolith จึงเหมือนเดิม
+                **({'questionnaire_choice_evidence': choice_evidence} if choice_evidence is not None else {}),
             }, literal_paths=('/request', '/draft', '/draft_references')), ensure_ascii=False, separators=(",", ":")), schema=schema,
                 system_instruction=self.instruction, temperature=self.temperature)
             review = schema.model_validate(review.model_dump())

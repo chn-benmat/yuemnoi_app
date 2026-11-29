@@ -1,0 +1,15 @@
+{
+  "id": "app-04",
+  "message": "เปลี่ยนเบอร์โทรในบัญชีได้ที่ไหนครับ",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "app_info"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[เรื่องแอป] การตั้งค่าบัญชี ตอบจาก app knowledge ถ้าไม่มีข้อมูลให้บอกตามจริง"
+}

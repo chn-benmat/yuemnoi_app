@@ -1,0 +1,16 @@
+{
+  "id": "budget-01",
+  "message": "มีงบ 300 เช่าอะไรได้บ้าง",
+  "expect_clarify": true,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "choices_match_question",
+    "choices_match_items"
+  ],
+  "note": "[บอกแค่งบ] ไม่บอกหน่วยเวลาและการใช้งาน ควรถามว่าจะเอาไปทำอะไร ไม่ควรเดาหน่วยของงบเอง"
+}

@@ -1,0 +1,116 @@
+"""CatalogAnswer: recommend, inspect or compare from candidate records using authoritative item tokens."""
+from dataclasses import asdict, dataclass
+from typing import Literal
+
+from pydantic_core import PydanticCustomError
+
+from app.application.services.candidates import budget_filter_units
+from app.application.services.catalog_guidance import presented_record
+from app.application.services.catalog_text import render_catalog_text
+from app.application.skills.answer import (SkillAnswer, bound_answer, check_ids, id_field, search_payload,
+                                           web_sources)
+from app.application.skills.base import LLMSkill
+from app.domain.entities.candidate import CandidateRecord
+from app.domain.entities.item import Item
+from app.domain.entities.search_source import SearchOutcome
+from app.domain.entities.understanding import Understanding
+
+CatalogMode = Literal["recommend", "inspect", "compare"]
+
+
+@dataclass(frozen=True)
+class CatalogAnswerInput:
+    understanding: Understanding
+    mode: CatalogMode
+    candidates: list[CandidateRecord]
+    search: SearchOutcome | None
+    max_items: int
+    presentation: dict
+    # สินค้าจริงของผู้สมัคร ใช้แปลง token ราคา/หน่วย/สถานะ เพราะ CandidateRecord ไม่เก็บ price/type/status
+    items: list[Item]
+
+    def __post_init__(self):
+        if self.max_items < 1:
+            raise ValueError("catalog answer max_items must be at least 1")
+        missing = {record.id for record in self.candidates} - {item.id for item in self.items}
+        if missing:
+            # token ของผู้สมัครที่ไม่มีสินค้าจริงจะแปลงไม่ได้ทุกครั้ง หยุดก่อนเสียการเรียกโมเดล
+            raise ValueError("every candidate record needs its catalog item for token rendering")
+
+    @property
+    def candidate_ids(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(record.id for record in self.candidates))
+
+    def candidate_items(self) -> list[Item]:
+        # แปลง token ได้เฉพาะผู้สมัคร สินค้านอกชุดนี้ถือว่าไม่มีหลักฐาน
+        wanted = set(self.candidate_ids)
+        return [item for item in self.items if item.id in wanted]
+
+
+@dataclass(frozen=True)
+class RenderedAnswer:
+    answer: str
+    suggested_replies: list[str]
+    referenced_item_ids: set[str]
+
+
+class CatalogAnswerSkill(LLMSkill[CatalogAnswerInput, SkillAnswer]):
+    skill_id = "catalog_answer"
+    stage = "evidence"
+    output_schema = SkillAnswer
+
+    def payload(self, inputs: CatalogAnswerInput) -> dict:
+        displays = {item.id: presented_record(item, inputs.presentation) for item in inputs.candidate_items()}
+        payload = {
+            "mode": inputs.mode,
+            "understanding": inputs.understanding.model_dump(
+                include={"restated_need", "goals", "known_facts", "constraints", "budget", "clarification_declined"}),
+            "max_items": inputs.max_items,
+            # แนบค่าแสดงผลแบบ scalar ให้โมเดลรู้ว่า token ใดใช้ได้ ส่วนข้อความจริงแปลงจาก catalog ตอน render
+            "candidates": [{**asdict(record), **{key: value for key, value in displays[record.id].items()
+                                                 if key.endswith("_display") and isinstance(value, str)}}
+                           for record in inputs.candidates],
+        }
+        if inputs.search is not None:
+            payload.update(search_payload(inputs.search))
+        return payload
+
+    def schema_for(self, inputs: CatalogAnswerInput) -> type[SkillAnswer]:
+        return bound_answer(
+            "BoundCatalogAnswer",
+            item_ids=id_field(inputs.candidate_ids, max_length=inputs.max_items),
+            knowledge_ids=id_field(()),
+            search_ids=id_field(tuple(web_sources(inputs.search))))
+
+    def validate(self, output: SkillAnswer, inputs: CatalogAnswerInput) -> None:
+        check_ids(output, {"item_ids": set(inputs.candidate_ids), "search_ids": set(web_sources(inputs.search))})
+        # เพดานใช้กับทุกโหมด รวม inspect/compare เพื่อไม่ให้คำตอบเกินจำนวนที่ UI แสดงได้
+        if len(output.item_ids) > inputs.max_items:
+            raise PydanticCustomError("answer_items_exceed_limit", "Answer selects more items than allowed")
+        if inputs.mode == "recommend":
+            # ด่านสุดท้ายแบบ deterministic: คำแนะนำห้ามเลือกสินค้าที่ไม่ว่างหรือเกินงบ แม้ผู้เรียกส่งชุดที่กว้างมา
+            budget = inputs.understanding.budget
+            items = {item.id: item for item in inputs.candidate_items()}
+            # กรองงบเฉพาะหน่วยที่มีเรตจริงในผู้สมัคร กติกาเดียวกับ Retrieve ถ้าไม่มีหน่วยจริงถือว่ายังไม่รู้งบต่อช่วงเวลา
+            units = budget_filter_units(items.values(), budget)
+            for item_id in output.item_ids:
+                item = items.get(item_id)
+                if item is not None and (not item.is_available or (
+                        units and not item.fits_budget(units, budget.maximum))):
+                    raise PydanticCustomError("answer_recommended_item_ineligible",
+                                              "A recommendation cannot select an unavailable or over-budget item")
+        for item_id in output.item_ids:
+            if "{{item:" + item_id + ":name}}" not in output.answer:
+                # สินค้าที่เลือกต้องอ้างชื่อผ่าน token เพื่อให้ชื่อมาจาก catalog ไม่ใช่โมเดลพิมพ์เอง
+                raise PydanticCustomError("answer_selected_item_requires_name_reference",
+                                          "Selected item prose requires an authoritative name reference")
+        self.render(output, inputs)
+
+    def render(self, output: SkillAnswer, inputs: CatalogAnswerInput) -> RenderedAnswer:
+        """แปลง token เป็นค่าจริงด้วยกลไกเดียวกับ planner เดิม และคืนรหัสสินค้าที่ข้อความอ้างถึง"""
+        items = inputs.candidate_items()
+        referenced: set[str] = set()
+        answer = render_catalog_text(output.answer, items, referenced, inputs.presentation)
+        replies = [render_catalog_text(reply, items, referenced, inputs.presentation)
+                   for reply in output.suggested_replies]
+        return RenderedAnswer(answer=answer, suggested_replies=replies, referenced_item_ids=referenced)

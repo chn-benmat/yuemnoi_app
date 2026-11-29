@@ -1,0 +1,16 @@
+{
+  "id": "open-01",
+  "message": "อยากได้ของไปเที่ยวทะเลอาทิตย์หน้า มีอะไรแนะนำบ้าง",
+  "expect_clarify": true,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "choices_match_question",
+    "choices_match_items"
+  ],
+  "note": "[ปลายเปิด] ไม่บอกกิจกรรม จำนวนวัน หรืองบ ควรถามสิ่งที่เปลี่ยนคำแนะนำ เช่น กิจกรรมหลัก ช้อยส์ต้องเป็นกิจกรรมที่มีของในคลังรองรับ"
+}
