@@ -78,8 +78,7 @@
   }
 
   function start(center, zoom, selectable, {
-    preload = false, showLeftControls = true, preferThaiLabels = false,
-    waitForFirstFrame = false, collapseAttribution = false
+    preload = false, preferThaiLabels = false, waitForFirstFrame = false
   } = {}) {
     const placeholder = document.getElementById('map');
     const useThaiNames = selectable || preferThaiLabels;
@@ -95,7 +94,7 @@
         placeholder.style.width = '';
         placeholder.style.height = '';
         map.resize();
-        if (selectable) initializeAttribution(placeholder);
+        initializeAttribution(placeholder);
         placeholder.style.opacity = '';
         if (initialized) send('ready');
         return;
@@ -113,31 +112,27 @@
         zoom,
         language: 'th',
         lastView: false,
-        ...(collapseAttribution && {
-          attributionControl: {
-            compact: true,
-            customAttribution: '<a href="https://maplibre.org/" target="_blank">MapLibre</a>'
-          }
-        })
+        // ทุกแผนที่ในแอปแสดงเครดิตแบบย่อเหลือปุ่ม i กดเปิดดูเองได้
+        attributionControl: {
+          compact: true,
+          customAttribution: '<a href="https://maplibre.org/" target="_blank">MapLibre</a>'
+        }
       });
-      if (selectable) {
-        initializeAttribution(placeholder);
-      }
+      initializeAttribution(placeholder);
       if (useThaiNames) map.Renderer?.on('style.load', useThaiMapNames);
       map.Event.bind(longdo.EventName.Ready, () => {
-        for (const control of ['Geolocation', 'Toolbar', 'DPad', 'LayerSelector', 'Fullscreen']) {
+        // ซ่อนปุ่มควบคุมของ Longdo ทุกแผนที่ (ซูม เข็มทิศ ภูมิประเทศ ฯลฯ) ให้เหลือแต่ปุ่มของแอป
+        for (const control of [
+          'Geolocation', 'Toolbar', 'DPad', 'LayerSelector', 'Fullscreen', 'Zoombar', 'Terrain'
+        ]) {
           map.Ui[control]?.visible(false);
         }
         map.Ui.Crosshair?.visible(selectable);
         map.Search.enablePopup(false);
         map.Route.enableContextMenu(false);
         if (useThaiNames) useThaiMapNames();
-        if (selectable || !showLeftControls) {
-          map.Ui.Zoombar?.visible(false);
-          map.Ui.Terrain?.visible(false);
-        }
+        initializeAttribution(placeholder);
         if (selectable) {
-          initializeAttribution(placeholder);
           map.Event.bind(longdo.EventName.Click, point => {
             const coordinates = point && Number.isFinite(point.lat) && Number.isFinite(point.lon)
               ? point : map.location(point);
@@ -155,7 +150,7 @@
         });
         map.Event.bind(longdo.EventName.GuideError, () => send('route', null));
         const finishStart = () => {
-          if (collapseAttribution) initializeAttribution(placeholder);
+          initializeAttribution(placeholder);
           initialized = true;
           if (warming) {
             window.YuemnoiMap.postMessage('map-preloaded');

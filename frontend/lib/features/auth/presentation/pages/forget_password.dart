@@ -97,12 +97,10 @@ class _ForgetPasswordScreenState extends State<ForgetPasswordScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 48),
-
                 Center(
                   child: Container(
-                    height: 132,
-                    width: 132,
+                    height: 250,
+                    width: 250,
                     decoration: const BoxDecoration(color: Colors.transparent),
                     child: Image.asset(
                       'assets/images/overlay.png',
@@ -110,7 +108,7 @@ class _ForgetPasswordScreenState extends State<ForgetPasswordScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 48),
+                const SizedBox(height: 20),
                 Text(
                   'กู้คืนรหัสผ่าน',
                   style:
@@ -137,7 +135,7 @@ class _ForgetPasswordScreenState extends State<ForgetPasswordScreen> {
                       const TextStyle(fontSize: 15, color: Colors.black54),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 48),
+                const SizedBox(height: 20),
                 AppTextFormField(
                   label: 'อีเมล',
                   hintText: 'กรุณากรอกอีเมล',

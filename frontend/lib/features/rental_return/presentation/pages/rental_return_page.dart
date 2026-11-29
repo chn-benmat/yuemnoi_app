@@ -192,15 +192,28 @@ class _RentalReturnViewState extends State<_RentalReturnView> {
                             ),
                           );
                         },
-                        onConfirm: () => context
-                            .read<RentalReturnCubit>()
-                            .confirmMerchantReceipt(),
+                        onConfirm: () => _confirmReceipt(session),
                       ),
                   ],
                 ),
         );
       },
     );
+  }
+
+  // คืนเกินกำหนดต้องเปิด QR ค่าปรับให้ผู้เช่าสแกนจ่ายก่อนยืนยันรับคืน
+  Future<void> _confirmReceipt(RentalReturnSession session) async {
+    final cubit = context.read<RentalReturnCubit>();
+    if (LateReturnPaymentDialog.isRequired(session)) {
+      final confirmed = await LateReturnPaymentDialog.show(
+        context,
+        session: session,
+        onSave: cubit.savePenaltyReport,
+        onLoadQr: cubit.getPenaltyQr,
+      );
+      if (!confirmed || !mounted) return;
+    }
+    await cubit.confirmMerchantReceipt();
   }
 
   Future<void> _showCompletion(RentalReturnState state) async {

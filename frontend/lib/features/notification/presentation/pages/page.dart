@@ -315,25 +315,6 @@ class _Header extends StatelessWidget {
       duration: const Duration(milliseconds: 250),
       transitionBuilder: (child, animation) =>
           ScaleTransition(scale: animation, child: child),
-      child: unread == 0
-          ? const SizedBox.shrink()
-          : Container(
-              key: ValueKey(unread),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Text(
-                'ใหม่ ${unread > 99 ? '99+' : unread}',
-                style: const TextStyle(
-                  fontFamily: AppTextStyles.fontFamily,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.primaryColor,
-                ),
-              ),
-            ),
     ),
   );
 }
@@ -428,11 +409,12 @@ class _NotificationCardState extends State<_NotificationCard> {
                 ),
                 padding: const EdgeInsets.all(14),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Container(
                       width: 46,
                       height: 46,
+                      alignment: Alignment.center, // จัดไอคอนให้อยู่ตรงกลาง
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
@@ -457,30 +439,43 @@ class _NotificationCardState extends State<_NotificationCard> {
                         children: [
                           Row(
                             children: [
-                              Flexible(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: style.from.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(99),
-                                  ),
-                                  child: Text(
-                                    style.tag,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: AppTextStyles.fontFamily,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: style.from,
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: style.from.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: Text(
+                                      style.tag,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppTextStyles.fontFamily,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: style.from,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                              const Spacer(),
+                              if (unread) ...[
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFF43F5E),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
                               Text(
                                 _relativeTime(item.updatedAt),
                                 style: TextStyle(
@@ -494,17 +489,6 @@ class _NotificationCardState extends State<_NotificationCard> {
                                       : _NotifPalette.muted,
                                 ),
                               ),
-                              if (unread) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFFF43F5E),
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
                           const SizedBox(height: 6),

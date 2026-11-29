@@ -119,8 +119,6 @@ class BookingLocationCard extends StatelessWidget {
                 point: point,
                 interactive: false,
                 zoom: 14,
-                showLeftControls: false,
-                collapseAttribution: true,
               ),
             ),
           ),
