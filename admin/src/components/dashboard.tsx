@@ -66,6 +66,15 @@ const dateColumn: Column = {
   label: "วันที่",
   render: (r) => date(r.created_at),
 };
+// ตัดข้อความยาวในตารางด้วย ... เพื่อให้แถวสูงเท่า ๆ กัน; ข้อความเต็มดูได้จาก tooltip หรือหน้ารายละเอียด
+function ClampText({ value, lines }: { value: unknown; lines: 1 | 3 }) {
+  const text = display(value);
+  return (
+    <span className={lines === 1 ? "clamp-1" : "clamp-3"} title={text}>
+      {text}
+    </span>
+  );
+}
 function ImagePreview({ value, label }: { value: unknown; label: string }) {
   const images = imageUrls(value);
   if (images.length === 0) return <span className="muted">ไม่มีรูปภาพ</span>;
@@ -104,10 +113,22 @@ const columns: Record<string, Column[]> = {
     dateColumn,
   ],
   items: [
-    { key: "item_name", label: "สินค้า" },
-    { key: "owner_name", label: "เจ้าของ" },
+    {
+      key: "item_name",
+      label: "สินค้า",
+      render: (r) => <ClampText value={r.item_name} lines={1} />,
+    },
+    {
+      key: "owner_name",
+      label: "เจ้าของ",
+      render: (r) => <ClampText value={r.owner_name} lines={1} />,
+    },
     { key: "category", label: "หมวดหมู่" },
-    { key: "description", label: "รายละเอียด" },
+    {
+      key: "description",
+      label: "รายละเอียด",
+      render: (r) => <ClampText value={r.description} lines={3} />,
+    },
     {
       key: "item_image_url",
       label: "รูปภาพ",

@@ -560,6 +560,21 @@ td {
   max-width: 280px;
   overflow-wrap: anywhere;
 }
+/* ข้อความบรรทัดเดียวต้องมีความกว้างตายตัว ไม่อย่างนั้น nowrap จะดันคอลัมน์ให้กว้างตามข้อความ */
+.clamp-1 {
+  display: block;
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clamp-3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
 tbody tr:hover {
   background: var(--paper);
 }
