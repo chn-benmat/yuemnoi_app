@@ -133,7 +133,7 @@ func writeItemError(c fiber.Ctx, err error) error {
 	case errors.Is(err, domain.ErrItemNotFound):
 		return c.Status(http.StatusNotFound).JSON(fiber.Map{"error": "ไม่พบอุปกรณ์ หรือคุณไม่ใช่เจ้าของอุปกรณ์นี้"})
 	case errors.Is(err, domain.ErrItemInUse):
-		return c.Status(http.StatusConflict).JSON(fiber.Map{"error": "ไม่สามารถลบอุปกรณ์ที่มีการจองหรือรีวิวอ้างอิงอยู่"})
+		return c.Status(http.StatusConflict).JSON(fiber.Map{"error": "ยังลบอุปกรณ์นี้ไม่ได้ เพราะมีการเช่าที่ยังไม่จบหรือมีเรื่องร้องเรียนค้างอยู่"})
 	default:
 		log.Printf("item operation failed: %v", err)
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "ระบบจัดการอุปกรณ์ขัดข้อง"})
