@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/baht_format.dart';
 import '../../../../core/widgets/rental_penalty_summary.dart';
 import '../../../chat/data/datasources/chat_remote_data_source.dart';
 import '../../../item_detail/data/datasources/item_detail_remote_data_source.dart';
@@ -54,17 +55,19 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
   @override
   void initState() {
     super.initState();
-    final today = BookingRequestData.todayInBangkok;
+    final period = BookingRequestData.defaultRentalPeriod(
+      BookingRentalType.daily,
+    );
 
     _bookingData =
         widget.initialData ??
         BookingRequestData(
           item: BookingItemInfo.defaultMockItem,
           rentalType: BookingRentalType.daily,
-          startDate: today,
-          endDate: DateUtils.addDaysToDate(today, 1),
-          startTime: const TimeOfDay(hour: 9, minute: 0),
-          endTime: const TimeOfDay(hour: 17, minute: 0),
+          startDate: period.startDate,
+          endDate: period.endDate,
+          startTime: period.startTime,
+          endTime: period.endTime,
           location: 'ซีคอน บางแค',
         );
     _selectedRentalType = _bookingData.rentalType;
@@ -120,6 +123,20 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
     setState(() {
       _selectedRentalType = type;
       _showRentalTypeError = false;
+      if (type == BookingRentalType.hourly &&
+          _bookingData.rentalType == BookingRentalType.daily &&
+          _bookingData.startTime == _bookingData.endTime) {
+        final period = BookingRequestData.defaultRentalPeriod(type);
+        _bookingData = _bookingData.copyWith(
+          rentalType: type,
+          startDate: _bookingData.startDate.isBefore(period.startDate)
+              ? period.startDate
+              : _bookingData.startDate,
+          startTime: period.startTime,
+          endTime: period.endTime,
+        );
+        return;
+      }
       DateTime newEnd = _bookingData.endDate;
       if (type == BookingRentalType.daily) {
         final start = DateTime(
@@ -365,7 +382,7 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
                     Text(
                       widget.isEditMode
                           ? 'ตรวจสอบรายละเอียดการแก้ไข'
-                          : 'ตรวจสอบรายละเอียดคำขอเช่า',
+                          : 'ตรวจสอบรายละเอียดคำขอการเช่า',
                       style: const TextStyle(
                         fontFamily: AppTextStyles.fontFamily,
                         fontSize: 18,
@@ -446,8 +463,8 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
                                 Text(
                                   _bookingData.rentalType ==
                                           BookingRentalType.daily
-                                      ? 'ค่าเช่ารายวัน (${_bookingData.item.dailyRate.toStringAsFixed(0)} ฿/วัน)'
-                                      : 'ค่าเช่ารายชั่วโมง (${_bookingData.item.hourlyRate.toStringAsFixed(0)} ฿/ชม.)',
+                                      ? 'ค่าเช่ารายวัน (${formatBaht(_bookingData.item.dailyRate, decimalDigits: 0)} ฿/วัน)'
+                                      : 'ค่าเช่ารายชั่วโมง (${formatBaht(_bookingData.item.hourlyRate, decimalDigits: 0)} ฿/ชม.)',
                                   style: const TextStyle(
                                     fontFamily: AppTextStyles.fontFamily,
                                     fontSize: 12,
@@ -482,7 +499,7 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
                       _buildSummaryItem(
                         label: 'ยอดรวมสุทธิ',
                         value:
-                            '${_bookingData.totalPrice.toStringAsFixed(0)} ฿',
+                            '${formatBaht(_bookingData.totalPrice, decimalDigits: 0)} ฿',
                         isHighlight: true,
                       ),
                       if (_bookingData.item.penaltyTerms case final terms?
@@ -662,25 +679,6 @@ class _BookingRequestPageState extends State<BookingRequestPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'พร้อมเช่าแล้วใช่ไหม?',
-                style: TextStyle(
-                  fontFamily: AppTextStyles.fontFamily,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF242033),
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'เลือกวัน นัดรับ แล้วส่งคำขอได้เลย',
-                style: TextStyle(
-                  fontFamily: AppTextStyles.fontFamily,
-                  fontSize: 13,
-                  color: Color(0xFF716A80),
-                ),
-              ),
-              const SizedBox(height: 20),
               BookingProductCard(item: _bookingData.item),
               const SizedBox(height: 24),
               _sectionHeading('01', 'เลือกช่วงเวลาเช่า'),

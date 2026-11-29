@@ -7,6 +7,7 @@ import 'package:frontend/core/config/app_config.dart';
 import 'package:frontend/core/models/pickup_location.dart';
 import 'package:frontend/core/widgets/longdo_map_view.dart';
 import 'package:frontend/core/widgets/pickup_location_field.dart';
+import 'package:frontend/features/booking/presentation/widgets/booking_location_card.dart';
 import 'package:frontend/features/profile/presentation/pages/rentals/rental_handover_page.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:integration_test/integration_test.dart';
@@ -15,6 +16,53 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('booking map shows a wider view with compact credits', (
+    tester,
+  ) async {
+    await dotenv.load(fileName: '.env.local');
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: BookingLocationCard(
+              location: 'สยามพารากอน',
+              latitude: 13.7463,
+              longitude: 100.5349,
+            ),
+          ),
+        ),
+      ),
+    );
+    final webView = find.byType(WebViewWidget);
+    final loading = find.text('กำลังเปิดแผนที่…');
+    await _waitFor(
+      tester,
+      () => webView.evaluate().isNotEmpty && loading.evaluate().isEmpty,
+    );
+    final controller = tester
+        .widget<WebViewWidget>(webView)
+        .platform
+        .params
+        .controller;
+    expect(await controller.runJavaScriptReturningResult('map.zoom()'), 14);
+    expect(
+      await controller.runJavaScriptReturningResult(
+        'map.Ui.Zoombar.visible() || map.Ui.Terrain.visible()',
+      ),
+      isFalse,
+    );
+    expect(
+      await controller.runJavaScriptReturningResult('''
+        (() => {
+          const button = document.querySelector('.maplibregl-ctrl-attrib-button');
+          const credits = document.querySelector('.maplibregl-ctrl-attrib-inner');
+          return button?.getClientRects().length > 0 && credits?.getClientRects().length === 0;
+        })()
+      '''),
+      isTrue,
+    );
+  }, skip: !const bool.fromEnvironment('VERIFY_LIVE_LONGDO'));
 
   testWidgets('return map fills the gap and uses the return map styling', (
     tester,

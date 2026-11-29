@@ -45,6 +45,7 @@ class ChatMessageBubble extends StatelessWidget {
     this.defaultItemId,
     this.onQueueAction,
     this.queueAlignment,
+    this.queueItemImageUrl,
     this.canJoinInvitedQueue = true,
     this.onSendQueuedRequest,
     this.isHandoverCompleted = false,
@@ -76,6 +77,7 @@ class ChatMessageBubble extends StatelessWidget {
   final int? defaultItemId;
   final Future<void> Function(String action)? onQueueAction;
   final Alignment? queueAlignment;
+  final String? queueItemImageUrl;
   final bool canJoinInvitedQueue;
   final VoidCallback? onSendQueuedRequest;
   final ValueChanged<ChatMessage>? onEdit;
@@ -113,6 +115,9 @@ class ChatMessageBubble extends StatelessWidget {
           data: queue,
           isOwner: !queue.isRenterView(isSender: isMine),
           onAction: queueAction,
+          imageUrl: message.imageUrl?.trim().isNotEmpty == true
+              ? message.imageUrl
+              : queueItemImageUrl,
           canJoin: canJoinInvitedQueue,
           onSendRequest: onSendQueuedRequest,
         ),
@@ -291,6 +296,7 @@ class ChatMessageBubble extends StatelessWidget {
             inquiryData: inquiryData,
             isOwner: isOwner,
             onSendBookingRequest: onSendBookingRequest,
+            onSendQueuedRequest: onSendQueuedRequest,
           ),
         );
 

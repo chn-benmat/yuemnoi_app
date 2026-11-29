@@ -30,6 +30,8 @@ class LongdoMapView extends StatefulWidget {
     this.preferThaiLabels = false,
     this.waitForFirstFrame = false,
     this.collapseAttribution = false,
+    this.ownPosition,
+    this.peerPosition,
   });
 
   static const _defaultZoom = 15.0;
@@ -53,6 +55,8 @@ class LongdoMapView extends StatefulWidget {
   final bool preferThaiLabels;
   final bool waitForFirstFrame;
   final bool collapseAttribution;
+  final LatLng? ownPosition;
+  final ({LatLng point, bool isOwner})? peerPosition;
 
   @override
   State<LongdoMapView> createState() => LongdoMapViewState();
@@ -153,6 +157,9 @@ class LongdoMapViewState extends State<LongdoMapView> {
             zoom: _initialPoint == null ? widget.zoom : null,
           ),
         );
+        if (widget.ownPosition != null || widget.peerPosition != null) {
+          unawaited(_updateParticipantPins());
+        }
       case 'error':
         _fail();
       case 'pick' when data is Map:
@@ -189,7 +196,22 @@ class LongdoMapViewState extends State<LongdoMapView> {
         ),
       );
     }
+    if (_ready &&
+        (oldWidget.ownPosition != widget.ownPosition ||
+            oldWidget.peerPosition != widget.peerPosition)) {
+      unawaited(_updateParticipantPins());
+    }
     _pickedPoint = null;
+  }
+
+  Future<void> _updateParticipantPins() {
+    final own = widget.ownPosition;
+    final peer = widget.peerPosition;
+    return _mapAction('setParticipantPins', [
+      if (own != null) _coordinates(own) else null,
+      if (peer != null) _coordinates(peer.point) else null,
+      peer?.isOwner ?? false,
+    ]);
   }
 
   Future<void> centerOn(LatLng point) =>
@@ -238,6 +260,8 @@ class LongdoMapViewState extends State<LongdoMapView> {
     LatLng origin,
     LatLng destination, {
     bool lockMarkers = false,
+    bool useParticipantPins = false,
+    bool fit = true,
   }) async {
     if (!_ready || _route != null) return null;
     final result = _route = Completer<String?>();
@@ -246,6 +270,8 @@ class LongdoMapViewState extends State<LongdoMapView> {
         _coordinates(origin),
         _coordinates(destination),
         lockMarkers,
+        useParticipantPins,
+        fit,
       ]);
       return await result.future.timeout(
         const Duration(seconds: 15),
@@ -268,6 +294,8 @@ class LongdoMapViewState extends State<LongdoMapView> {
   }
 
   void _detachPage() {
+    final route = _route;
+    if (route != null && !route.isCompleted) route.complete(null);
     _page?.onMessage = null;
     _page?.onError = null;
     _page = null;
@@ -303,17 +331,17 @@ class LongdoMapViewState extends State<LongdoMapView> {
           if (controller != null)
             IgnorePointer(
               ignoring:
-                  !widget.interactive || (widget.waitForFirstFrame && !_ready),
+                  (!widget.interactive && !widget.collapseAttribution) ||
+                  (widget.waitForFirstFrame && !_ready),
               child: WebViewWidget(
                 key: ValueKey(controller),
                 controller: controller,
-                gestureRecognizers: widget.interactive
-                    ? {
-                        Factory<EagerGestureRecognizer>(
-                          EagerGestureRecognizer.new,
-                        ),
-                      }
-                    : const {},
+                gestureRecognizers: {
+                  if (widget.interactive)
+                    Factory<EagerGestureRecognizer>(EagerGestureRecognizer.new)
+                  else if (widget.collapseAttribution)
+                    Factory<TapGestureRecognizer>(TapGestureRecognizer.new),
+                },
               ),
             ),
           if (!_ready)

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../../core/constants/colors.dart';
 import '../../../../../core/theme/app_text_styles.dart';
+import '../../../../../core/utils/baht_format.dart';
 import '../../../../../core/widgets/skeleton_shimmer.dart';
 import '../../../domain/entities/rental_income.dart';
 
@@ -228,7 +229,7 @@ class RentalIncomeTransactionItem extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '+฿${(tx.amountSatang / 100).toStringAsFixed(2)}',
+                '+฿${formatBaht(tx.amountSatang / 100, decimalDigits: 2)}',
                 style: const TextStyle(
                   fontFamily: AppTextStyles.fontFamily,
                   fontSize: 15,

@@ -18,6 +18,7 @@ import '../identity_account_cubit.dart';
 import '../identity_address_cubit.dart';
 import '../widgets/identity_address_dropdown.dart';
 import '../widgets/identity_camera_page.dart';
+import '../widgets/identity_submission_dialog.dart';
 import '../widgets/identity_widgets.dart';
 import '../widgets/identity_account_loading.dart';
 
@@ -335,15 +336,15 @@ class _IdentityAccountPageState extends State<IdentityAccountPage> {
       _message('กรุณาเพิ่มรูปบัตรและรูปคู่บัตรประชาชนให้ครบ');
       return;
     }
-    if (!await _confirm(
-      'ส่งข้อมูลให้เจ้าหน้าที่ตรวจสอบ?',
-      'ข้อมูลใหม่จะมีผลเมื่อได้รับอนุมัติ ระหว่างรอตรวจสอบคุณยังใช้ข้อมูลและสิทธิ์เดิมได้ตามปกติ',
-      'กลับไปแก้ไข',
-      'ยืนยันส่งข้อมูล',
-    )) {
-      return;
-    }
-    if (!mounted) return;
+    _dialogOpen = true;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => IdentitySubmissionDialog.confirm(
+        hasVerifiedIdentity: state.details!.status.verified,
+      ),
+    );
+    _dialogOpen = false;
+    if (!mounted || confirmed != true) return;
     final fields = {
       for (final e in _fields.entries) e.key: e.value.text.trim(),
       if (_card == null && state.details!.evidence['card'] != null)
@@ -362,23 +363,7 @@ class _IdentityAccountPageState extends State<IdentityAccountPage> {
     });
     await showDialog<void>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        icon: const Icon(
-          Icons.task_alt_rounded,
-          color: IdentityColors.success,
-          size: 44,
-        ),
-        title: const Text('ส่งข้อมูลแล้ว'),
-        content: const Text(
-          'เจ้าหน้าที่จะตรวจสอบข้อมูลของคุณ\nติดตามผลได้ที่หน้านี้',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('เข้าใจแล้ว'),
-          ),
-        ],
-      ),
+      builder: (_) => const IdentitySubmissionDialog.submitted(),
     );
   }
 

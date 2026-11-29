@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import '../../../../core/utils/baht_format.dart';
 import '../../domain/entities/chat_message.dart';
 import 'interactive_questionnaire_card.dart';
 import 'ai_summary_bottom_sheet.dart';
@@ -409,7 +410,7 @@ class RecommendedItemCard extends StatelessWidget {
     final priceDisplay = item.priceDisplay?.trim();
     final hasPriceDisplay = priceDisplay?.isNotEmpty == true;
     final price = hasPriceDisplay
-        ? priceDisplay!
+        ? formatBahtLabel(priceDisplay!)
         : item.price == null
         ? 'ไม่ระบุราคา'
         : '${_priceLabel(item.price!)} ฿';
@@ -509,9 +510,8 @@ class RecommendedItemCard extends StatelessWidget {
     'weekly' || 'week' => 'สัปดาห์',
     _ => unit.isEmpty ? '-' : unit,
   };
-  static String _priceLabel(double price) => price == price.roundToDouble()
-      ? price.toInt().toString()
-      : price.toStringAsFixed(2);
+  static String _priceLabel(double price) =>
+      formatBaht(price, decimalDigits: price % 1 == 0 ? 0 : 2);
 }
 
 class _ProductImage extends StatelessWidget {

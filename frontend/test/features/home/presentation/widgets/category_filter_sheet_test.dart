@@ -100,7 +100,9 @@ void main() {
     },
   );
 
-  testWidgets('2,000 baht and up fills only the minimum price', (tester) async {
+  testWidgets('formats initial, preset and typed prices before applying', (
+    tester,
+  ) async {
     int? appliedMinPrice;
     int? appliedMaxPrice = 1000;
 
@@ -130,6 +132,8 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('category-filter-button')));
     await tester.pumpAndSettle();
+    final maxInput = find.byKey(const ValueKey('filter-max-price-input'));
+    expect(tester.widget<TextField>(maxInput).controller!.text, '1,000');
     await tester.tap(find.text('2,000 ฿ ขึ้นไป'));
     await tester.pumpAndSettle();
 
@@ -139,13 +143,15 @@ void main() {
     final maxPrice = tester.widget<TextField>(
       find.byKey(const ValueKey('filter-max-price-input')),
     );
-    expect(minPrice.controller!.text, '2000');
+    expect(minPrice.controller!.text, '2,000');
     expect(maxPrice.controller!.text, isEmpty);
 
+    await tester.enterText(maxInput, '12500');
+    expect(maxPrice.controller!.text, '12,500');
     await tester.tap(find.byKey(const ValueKey('apply-filter-modal-button')));
     await tester.pumpAndSettle();
 
     expect(appliedMinPrice, 2000);
-    expect(appliedMaxPrice, isNull);
+    expect(appliedMaxPrice, 12500);
   });
 }

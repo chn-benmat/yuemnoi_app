@@ -310,7 +310,7 @@ class _Header extends StatelessWidget {
   @override
   // ใช้ AppPageHeader ร่วมกับหน้าอื่น ให้สีหัวและ status bar ตรงกันทั้งแอป
   Widget build(BuildContext context) => AppPageTitleHeader(
-    title: 'การแจ้งเตือน',
+    title: 'แจ้งเตือน',
     trailing: AnimatedSwitcher(
       duration: const Duration(milliseconds: 250),
       transitionBuilder: (child, animation) =>

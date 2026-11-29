@@ -15,6 +15,7 @@ import 'package:frontend/features/chat/domain/usecases/send_chat_message_usecase
 import 'package:frontend/features/chat/domain/usecases/stream_messages_usecase.dart';
 import 'package:frontend/features/chat/presentation/bloc/chat_detail_bloc.dart';
 import 'package:frontend/features/chat/presentation/pages/chat_detail.dart';
+import 'package:frontend/features/chat/presentation/widgets/chat_cached_image.dart';
 import 'package:frontend/features/chat/presentation/widgets/item_inquiry_bubble_card.dart';
 import 'package:frontend/features/chat/presentation/widgets/rental_queue_card.dart';
 import 'package:frontend/features/item_detail/domain/entities/item_detail.dart';
@@ -50,6 +51,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
+        const imageUrl = 'https://example.test/table.jpg';
         final conversation = ChatConversation(
           id: hasConfirmedRental ? 'customer-a-room' : 'customer-b-room',
           otherUserId: 'item-owner',
@@ -60,6 +62,7 @@ void main() {
           timeLabel: '',
           itemId: 1,
           itemName: 'โต๊ะ',
+          itemImageUrl: imageUrl,
         );
         final stream = StreamController<List<ChatMessage>>();
         addTearDown(stream.close);
@@ -165,10 +168,27 @@ void main() {
         }
 
         expect(tableInquiry, findsNothing);
-        expect(find.textContaining('กรุณาต่อคิวเพื่อเช่าต่อ'), findsOneWidget);
+        final notice = find.textContaining('กรุณาต่อคิวเพื่อเช่าต่อ');
+        expect(notice, findsOneWidget);
+        expect(
+          tester.widget<ChatCachedImage>(find.byType(ChatCachedImage)).imageUrl,
+          imageUrl,
+        );
         await tester.tap(find.text('ขอคิวเช่าต่อ'));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(ListTile, 'โต๊ะ'));
+        final itemRow = find.widgetWithText(ListTile, 'โต๊ะ');
+        expect(
+          tester
+              .widget<ChatCachedImage>(
+                find.descendant(
+                  of: itemRow,
+                  matching: find.byType(ChatCachedImage),
+                ),
+              )
+              .imageUrl,
+          imageUrl,
+        );
+        await tester.tap(itemRow);
         await tester.pumpAndSettle();
         verify(
           () => queue.runAction(conversation.id, 'request', itemId: 1),
@@ -311,7 +331,8 @@ void main() {
     final noticeTextFinder = find.text(noticeText);
     expect(find.byType(RentalQueueCard), findsNWidgets(2));
     expect(camera, findsOneWidget);
-    expect(find.text('รออุปกรณ์คืน · คิวที่ 1'), findsOneWidget);
+    expect(find.text('รออุปกรณ์คืน'), findsOneWidget);
+    expect(find.text('คิวที่ 1'), findsOneWidget);
     expect(
       tester.getBottomLeft(lens).dy,
       lessThan(tester.getTopLeft(noticeTextFinder).dy),
@@ -327,6 +348,7 @@ void main() {
     ).called(1);
     expect(find.byType(BookingRequestPage), findsNothing);
 
+    final beforeOpening = DateTime.now();
     acceptQueue.complete({'message_id': 10});
     await tester.pumpAndSettle();
     expect(find.text('คำขอการเช่า'), findsOneWidget);
@@ -337,6 +359,10 @@ void main() {
     expect(requestPage.initialData?.conversationId, conversation.id);
     expect(requestPage.initialData?.rentalQueueMessageId, 10);
     expect(requestPage.initialData?.isCustomerRequest, isTrue);
+    final data = requestPage.initialData!;
+    final timeUntilStart = data.requestStartAt.difference(beforeOpening);
+    expect(timeUntilStart.inMilliseconds, inInclusiveRange(1, 120000));
+    expect(data.requestEndAt.isAfter(data.requestStartAt), isTrue);
     expect(find.text('ส่งคำขอการเช่า'), findsOneWidget);
 
     stream.add([
@@ -359,6 +385,146 @@ void main() {
     expect(find.text('ส่งคำขอเช่า'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'reopening after pickup expiry moves the queued request to the new inquiry',
+    (tester) async {
+      await initializeDateFormatting('th');
+      SharedPreferences.setMockInitialValues({});
+      AuthSession.saveAccessToken('test-token');
+      addTearDown(AuthSession.clear);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const conversation = ChatConversation(
+        id: 'reopened-queue-room',
+        otherUserId: 'item-owner',
+        name: 'ผู้ปล่อยเช่า',
+        role: ChatParticipantRole.owner,
+        avatarAsset: '',
+        preview: '',
+        timeLabel: '',
+        itemId: 8,
+      );
+      final stream = StreamController<List<ChatMessage>>();
+      addTearDown(stream.close);
+      final messages = _MockStreamMessages();
+      when(() => messages(conversation.id)).thenAnswer((_) => stream.stream);
+      final bloc = ChatDetailBloc(
+        streamMessages: messages,
+        sendMessage: _MockSendMessage(),
+      );
+      addTearDown(bloc.close);
+      final queue = _MockRentalQueue();
+      when(() => queue.listItems(conversation.id)).thenAnswer((_) async => []);
+      final now = DateTime.now().toUtc();
+      final acceptedAt = now.subtract(const Duration(hours: 2));
+      final expiresAt = now.add(const Duration(hours: 22));
+      ChatMessage message(int id, String content, DateTime createdAt) =>
+          ChatMessage(
+            id: '$id',
+            conversationId: conversation.id,
+            senderId: 'customer',
+            message: content,
+            createdAt: createdAt,
+            isMine: true,
+          );
+      const inquiry = ItemInquiryData(itemId: 8, itemName: 'กล้อง');
+      final renewed = message(
+        13,
+        inquiry.withPreviousBookingId(25).toChatMessagePayload(),
+        now,
+      );
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => ChatDetailScreen(
+              conversation: conversation,
+              chatDetailBloc: bloc,
+              rentalQueueSource: queue,
+              getUnavailableRentalItemIds: (ids) async => ids.intersection({8}),
+              fetchItemDetail: (itemId) async => ItemDetail(
+                id: itemId,
+                owner: const ItemOwner(
+                  userId: 'item-owner',
+                  displayName: 'ผู้ปล่อยเช่า',
+                  imageUrl: '',
+                ),
+                name: 'กล้อง',
+                imageUrls: const [],
+                description: '',
+                category: '',
+                price: 50,
+                status: 'available',
+                isRentalQueueHeld: true,
+                rentalType: 'รายชั่วโมง',
+                reviews: const [],
+                isOwner: false,
+                pickupLocation: const PickupLocation(
+                  name: 'จุดนัดรับ',
+                  address: 'กรุงเทพฯ',
+                  latitude: 13.7,
+                  longitude: 100.5,
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: AppRoutes.booking,
+            builder: (_, state) => BookingRequestPage(
+              initialData: state.extra as BookingRequestData,
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      stream.add([
+        message(9, inquiry.toChatMessagePayload(), acceptedAt),
+        message(
+          10,
+          '{"rentalQueue":{"itemId":8,"name":"กล้อง","status":"accepted",'
+          '"requestedByRenter":true,"acceptedAt":"${acceptedAt.toIso8601String()}",'
+          '"expiresAt":"${expiresAt.toIso8601String()}"}}',
+          acceptedAt,
+        ),
+        renewed,
+      ]);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RentalQueueCard), findsOneWidget);
+      expect(find.text('ส่งคำขอเช่า'), findsNothing);
+      final inquiryCard = find.byType(ItemInquiryBubbleCard);
+      final details = find.descendant(
+        of: inquiryCard,
+        matching: find.text('ดูรายละเอียดอุปกรณ์'),
+      );
+      final sendRequest = find.descendant(
+        of: inquiryCard,
+        matching: find.text('ส่งคำขอการเช่า'),
+      );
+      expect(inquiryCard, findsOneWidget);
+      expect(sendRequest, findsOneWidget);
+      expect(
+        tester.getTopLeft(sendRequest).dy,
+        greaterThan(tester.getBottomLeft(details).dy),
+      );
+
+      await tester.tap(sendRequest);
+      await tester.pumpAndSettle();
+      final data = tester
+          .widget<BookingRequestPage>(find.byType(BookingRequestPage))
+          .initialData!;
+      expect(data.item.id, 8);
+      expect(data.rentalQueueMessageId, 10);
+      expect(data.isCustomerRequest, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   for (final isOwner in [true, false]) {
     testWidgets('pending request follows occupancy (owner: $isOwner)', (
@@ -766,6 +932,9 @@ void main() {
   testWidgets('queue prompts follow the eligibility of each item in chat', (
     tester,
   ) async {
+    const cameraImage = 'https://example.test/camera.jpg';
+    const lensImage = 'https://example.test/lens.jpg';
+    final cameraPhoto = Completer<String>();
     AuthSession.saveAccessToken('test-token');
     addTearDown(AuthSession.clear);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -804,6 +973,10 @@ void main() {
           conversation: conversation,
           chatDetailBloc: bloc,
           rentalQueueSource: queue,
+          getRentalQueueItemImages: (itemIds) async => {
+            if (itemIds.contains(8)) 8: await cameraPhoto.future,
+            if (itemIds.contains(9)) 9: lensImage,
+          },
         ),
       ),
     );
@@ -833,6 +1006,11 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     await tester.pumpAndSettle();
     expect(invitation, findsOneWidget);
+    final invitationPhoto = find.descendant(
+      of: find.byType(RentalQueueCard),
+      matching: find.byType(ChatCachedImage),
+    );
+    expect(tester.widget<ChatCachedImage>(invitationPhoto).imageUrl, lensImage);
 
     items = [(id: 8, name: 'กล้องที่กำลังถูกเช่า')];
     await tester.pump(const Duration(seconds: 30));
@@ -846,6 +1024,18 @@ void main() {
     );
     await tester.tap(requestQueue);
     await tester.pumpAndSettle();
+    final cameraTile = find.widgetWithText(ListTile, 'กล้องที่กำลังถูกเช่า');
+    final cameraTilePhoto = find.descendant(
+      of: cameraTile,
+      matching: find.byType(ChatCachedImage),
+    );
+    expect(cameraTilePhoto, findsNothing);
+    cameraPhoto.complete(cameraImage);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ChatCachedImage>(cameraTilePhoto).imageUrl,
+      cameraImage,
+    );
     await tester.tap(find.text('กล้องที่กำลังถูกเช่า'));
     await tester.pumpAndSettle();
 

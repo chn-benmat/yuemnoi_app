@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:json_annotation/json_annotation.dart';
 
 import '../../../../core/models/rental_penalty_terms.dart';
+import '../../../../core/utils/baht_format.dart';
 
 part 'booking_request_model.g.dart';
 
@@ -231,7 +232,7 @@ class BookingRequestData {
 ช่วงเวลา: $periodText
 สถานที่นัดพบ: $location
 วิธีชำระเงิน: $paymentMethodLabel
-ยอดรวม: ${totalPrice.toStringAsFixed(0)} ฿
+ยอดรวม: ${formatBaht(totalPrice, decimalDigits: 0)} ฿
 $tag$jsonString$metaEndTag''';
   }
 
@@ -365,6 +366,50 @@ $tag$jsonString$metaEndTag''';
   static DateTime get todayInBangkok =>
       DateUtils.dateOnly(DateTime.now().toUtc().add(_bangkokOffset));
 
+  static ({
+    DateTime startDate,
+    DateTime endDate,
+    TimeOfDay startTime,
+    TimeOfDay endTime,
+  })
+  defaultRentalPeriod(BookingRentalType type, {DateTime? now}) {
+    final localNow = (now ?? DateTime.now()).toUtc().add(_bangkokOffset);
+    if (type == BookingRentalType.daily) {
+      final today = DateUtils.dateOnly(localNow);
+      final time = TimeOfDay.fromDateTime(localNow);
+      return (
+        startDate: today,
+        endDate: DateUtils.addDaysToDate(today, 1),
+        startTime: time,
+        endTime: time,
+      );
+    }
+
+    // คำขอรายชั่วโมงหมดอายุเมื่อถึงเวลาเริ่ม จึงใช้เวลาในนาทีถัดไป
+    var start = DateTime.utc(
+      localNow.year,
+      localNow.month,
+      localNow.day,
+      localNow.hour,
+      localNow.minute + 1,
+    );
+    if (start.hour == 23 && start.minute == 59) {
+      // ถ้าวันนี้ไม่มีเวลาคืนที่เลือกได้ ให้เริ่มในวันถัดไป
+      start = start.add(const Duration(minutes: 1));
+    }
+    final day = DateUtils.dateOnly(start);
+    final lastMinute = DateTime.utc(day.year, day.month, day.day, 23, 59);
+    final end = start.add(const Duration(hours: 2));
+    return (
+      startDate: day,
+      endDate: day,
+      startTime: TimeOfDay.fromDateTime(start),
+      endTime: TimeOfDay.fromDateTime(
+        end.isAfter(lastMinute) ? lastMinute : end,
+      ),
+    );
+  }
+
   DateTime get requestStartAt => _bangkokToUtc(startDate, startTime);
 
   DateTime get requestEndAt => _bangkokToUtc(
@@ -424,7 +469,7 @@ $tag$jsonString$metaEndTag''';
 
   /// ข้อความแจกแจงราคา เช่น "ค่าเช่า (500฿ x 2 วัน)" หรือ "ค่าเช่า (100฿ x 4 ชั่วโมง)"
   String get priceBreakdownLabel {
-    final rateStr = unitRate.toStringAsFixed(0);
+    final rateStr = formatBaht(unitRate, decimalDigits: 0);
     final count = duration;
     final unitStr = rentalType.unit;
     return 'ค่าเช่า ($rateStr฿ x $count $unitStr)';

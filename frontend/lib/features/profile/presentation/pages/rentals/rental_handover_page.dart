@@ -14,6 +14,7 @@ import '../../../../../core/widgets/map_control_button.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/network/auth_session.dart';
 import '../../../../../core/utils/auth_guard.dart';
+import '../../../../../core/utils/baht_format.dart';
 import '../../../../../core/services/phone_call_service.dart';
 import '../../../../../core/theme/app_text_styles.dart';
 import '../../../../booking/domain/entities/booking_request_model.dart';
@@ -517,7 +518,7 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
           final compact = constraints.maxHeight < 520;
           return Column(
             children: [
-              _buildHeader(context, flushMap: hasMap && _isReturn),
+              _buildHeader(context, hasMap: hasMap),
               if (hasMap)
                 Expanded(
                   child: Stack(
@@ -566,14 +567,11 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
     );
   }
 
-  Widget _buildHeader(BuildContext context, {required bool flushMap}) =>
+  Widget _buildHeader(BuildContext context, {required bool hasMap}) =>
       AppPageHeader(
-        bottomSafeArea: !flushMap,
-        padding: EdgeInsets.fromLTRB(16, 8, 16, flushMap ? 0 : 8),
+        bottomSafeArea: true,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
-          crossAxisAlignment: flushMap
-              ? CrossAxisAlignment.end
-              : CrossAxisAlignment.center,
           children: [
             // ปุ่มย้อนกลับ
             _buildGlassIconButton(
@@ -612,7 +610,7 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        LongdoMapView.isAvailable && _destination != null
+                        hasMap
                             ? (_isReturn
                                   ? 'เส้นทางคืนสินค้า'
                                   : 'เส้นทางนัดรับอุปกรณ์')
@@ -878,7 +876,7 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
                     ),
                     if (_resolvedPrice > 0) ...[
                       Text(
-                        '${_resolvedPrice.toStringAsFixed(0)} ฿',
+                        '${formatBaht(_resolvedPrice, decimalDigits: 0)} ฿',
                         style: const TextStyle(
                           fontFamily: AppTextStyles.fontFamily,
                           fontSize: 15,

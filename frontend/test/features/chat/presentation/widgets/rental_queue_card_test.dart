@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/chat/domain/entities/rental_queue_card_data.dart';
 import 'package:frontend/features/chat/domain/entities/chat_message.dart';
+import 'package:frontend/features/chat/presentation/widgets/chat_cached_image.dart';
 import 'package:frontend/features/chat/presentation/widgets/chat_message_bubble.dart';
 import 'package:frontend/features/chat/presentation/widgets/rental_queue_card.dart';
 
@@ -105,10 +106,52 @@ void main() {
         ),
       ),
     );
-    expect(find.text('รออุปกรณ์คืน · คิวที่ 2'), findsOneWidget);
+    expect(find.text('รออุปกรณ์คืน'), findsOneWidget);
+    expect(find.text('คิวที่ 2'), findsOneWidget);
     expect(find.text('ยืนยันสิทธิ์และนัดรับ'), findsNothing);
     await tester.tap(find.text('ออกจากคิว'));
     expect(actions, ['leave']);
+  });
+
+  testWidgets('the queue shows the product photo at narrow widths', (
+    tester,
+  ) async {
+    const imageUrl = 'https://example.test/camera.jpg';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Center(
+              child: SizedBox(
+                width: 290,
+                child: MediaQuery(
+                  data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+                  child: ChatMessageBubble(
+                    message: ChatMessage(
+                      id: '36',
+                      conversationId: 'room',
+                      senderId: 'owner',
+                      message:
+                          '{"rentalQueue":{"itemId":8,"name":"กล้องสำหรับถ่ายวิดีโอพร้อมเลนส์",'
+                          '"status":"ready","expiresAt":"2030-01-02T01:00:00Z"}}',
+                      imageUrl: imageUrl,
+                      createdAt: DateTime(2026, 11, 27),
+                      isMine: false,
+                    ),
+                    onQueueAction: (_) async {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final photo = tester.widget<ChatCachedImage>(find.byType(ChatCachedImage));
+    expect(photo.imageUrl, imageUrl);
+    expect(find.text('ยืนยันสิทธิ์และนัดรับ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the first renter can accept and send a request to the owner', (

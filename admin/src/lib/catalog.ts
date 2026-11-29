@@ -108,6 +108,21 @@ export function display(value: unknown): string {
   if (typeof value === "boolean") return value ? "ใช่" : "ไม่";
   return String(value);
 }
+
+const priceFormat = new Intl.NumberFormat("th-TH", {
+  maximumFractionDigits: 20,
+});
+
+export function formatPrice(value: unknown): string {
+  if (
+    typeof value === "number" ||
+    (typeof value === "string" && value.trim() !== "")
+  ) {
+    const amount = Number(value);
+    if (Number.isFinite(amount)) return priceFormat.format(amount);
+  }
+  return display(value);
+}
 export function date(value: unknown) {
   if (!value) return "—";
   const d = new Date(String(value));

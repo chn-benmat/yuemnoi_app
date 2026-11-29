@@ -353,6 +353,8 @@ void main() {
   testWidgets(
     'confirmation submits the owner offer and preserves an existing booking',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final repository = FakeRentalRequestRepository()
         ..result = const RentalRequestResult(id: 21, status: 'pending');
       final cubit = buildCubit(repository);
@@ -365,10 +367,11 @@ void main() {
           imageUrl: '',
           rating: 5,
           reviewCount: 1,
-          hourlyRate: 100,
+          hourlyRate: 150,
           dailyRate: 500,
           defaultLocation: 'บางแค',
         ),
+        rentalType: BookingRentalType.hourly,
         startDate: start,
         endDate: start.add(const Duration(days: 1)),
         startTime: const TimeOfDay(hour: 9, minute: 0),
@@ -415,6 +418,19 @@ void main() {
         find.byKey(const ValueKey('confirm-rental-button')),
         findsOneWidget,
       );
+      final period = find.text(bookingData.formattedPeriodSummary);
+      expect(period, findsOneWidget);
+      expect(tester.widget<Text>(period).maxLines, isNull);
+      expect(
+        tester.getSize(period).height,
+        greaterThan(tester.getSize(find.text('ระยะเวลา')).height),
+      );
+      expect(find.text('ราคา'), findsOneWidget);
+      expect(find.text('1,200 ฿'), findsOneWidget);
+      expect(find.text('ยอดชำระเมื่อรับของ'), findsNothing);
+      expect(find.text('ยังไม่มีการหักเงินในขั้นตอนนี้'), findsNothing);
+      expect(find.text('ขั้นตอนต่อไป'), findsNothing);
+      expect(tester.takeException(), isNull);
       expect(repository.confirmCalls, 0);
       Navigator.of(
         tester.element(find.byKey(const ValueKey('confirm-rental-button'))),
@@ -437,15 +453,16 @@ void main() {
         findsOneWidget,
       );
       expect(repository.submitCalls, 1);
-      repository.confirmError = const RentalRequestException(
-        'ลองยืนยันอีกครั้ง',
-      );
+      const expiryMessage =
+          'ไม่สามารถยืนยันรายการได้เนื่องจากเลยเวลานัดรับอุปกรณ์';
+      repository.confirmError = const RentalRequestException(expiryMessage);
       await tester.ensureVisible(
         find.byKey(const ValueKey('confirm-rental-button')),
       );
       await tester.tap(find.byKey(const ValueKey('confirm-rental-button')));
       await tester.pumpAndSettle();
-      expect(find.text('ลองยืนยันอีกครั้ง'), findsOneWidget);
+      expect(find.text(expiryMessage), findsOneWidget);
+      expect(tester.takeException(), isNull);
       expect(
         await BookingConfirmationTracker.isConfirmed(messageId: '11'),
         isFalse,

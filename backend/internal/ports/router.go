@@ -125,6 +125,8 @@ func SetupRouterWithOperations(
 			rentals.Post("", operationsBusinessGuard(operations, appGateway, false), rentalController.CreateRentalOrder)
 			rentals.Post("/queue", rentalController.RentalQueue)
 			rentals.Post("/:id/confirm", rentalController.ConfirmRentalOrder)
+			rentals.Get("/:id/pickup-location", rentalController.PickupLocation)
+			rentals.Put("/:id/pickup-location", rentalController.PickupLocation)
 			rentals.Get("/:id/handover-payment", rentalController.GetHandoverPayment)
 			rentals.Post("/:id/handover-payment", rentalController.ConfirmHandoverPayment)
 			rentals.Put("/:id/handover-payment", rentalController.SavePromptPayAccount)

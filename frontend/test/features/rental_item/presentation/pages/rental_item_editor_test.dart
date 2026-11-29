@@ -121,10 +121,22 @@ void main() {
     await tester.ensureVisible(hourlyPrice);
     await tester.enterText(hourlyPrice, '75');
     await tester.ensureVisible(dailyPrice);
-    await tester.enterText(dailyPrice, '410');
+    await tester.enterText(dailyPrice, '1410');
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(
+              of: dailyPrice,
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller
+          .text,
+      '1,410',
+    );
     final damageFee = find.byKey(const Key('rental-item-damage-fee'));
     await tester.ensureVisible(damageFee);
-    await tester.enterText(damageFee, '125');
+    await tester.enterText(damageFee, '12,500');
     final damageTerms = find.widgetWithText(
       TextFormField,
       'เช่น อุปกรณ์ตกแตกหรือมีชิ้นส่วนเสียหาย',
@@ -137,8 +149,8 @@ void main() {
     await confirmAdd(tester);
 
     expect(submitted.single.hourlyRate, 75);
-    expect(submitted.single.dailyRate, 410);
-    expect(submitted.single.penaltyTerms.damageFee, 125);
+    expect(submitted.single.dailyRate, 1410);
+    expect(submitted.single.penaltyTerms.damageFee, 12500);
     expect(submitted.single.penaltyTerms.lateReturnFee, 50);
     expect(submitted.single.penaltyTerms.damageTerms, 'เลนส์แตกร้าว');
   });

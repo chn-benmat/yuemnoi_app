@@ -115,7 +115,13 @@ class BookingLocationCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             child: SizedBox(
               height: 125,
-              child: LongdoMapView(point: point, interactive: false),
+              child: LongdoMapView(
+                point: point,
+                interactive: false,
+                zoom: 14,
+                showLeftControls: false,
+                collapseAttribution: true,
+              ),
             ),
           ),
         ],

@@ -32,4 +32,35 @@ void main() {
     final source = ChatRemoteDataSource(client: client);
     expect(await source.getUnavailableRentalItemIds({1, 2, 3}), {1, 2});
   });
+
+  test('reads the first available photo for each requested queue item', () async {
+    final client = SupabaseClient(
+      'https://chat.test',
+      'test-key',
+      httpClient: MockClient((request) async {
+        expect(request.url.path, '/rest/v1/item_tb');
+        expect(request.url.queryParameters, {
+          'id': 'in.(1,2,3)',
+          'select': 'id,item_image_url',
+        });
+        return http.Response(
+          '['
+          '{"id":1,"item_image_url":[" ","https://chat.test/camera.jpg","https://chat.test/side.jpg"]},'
+          '{"id":2,"item_image_url":"https://chat.test/lens.jpg"},'
+          '{"id":3,"item_image_url":[]}'
+          ']',
+          200,
+          headers: {'content-type': 'application/json'},
+          request: request,
+        );
+      }),
+    );
+    addTearDown(client.dispose);
+
+    final source = ChatRemoteDataSource(client: client);
+    expect(await source.getRentalQueueItemImages({1, 2, 3}), {
+      1: 'https://chat.test/camera.jpg',
+      2: 'https://chat.test/lens.jpg',
+    });
+  });
 }
