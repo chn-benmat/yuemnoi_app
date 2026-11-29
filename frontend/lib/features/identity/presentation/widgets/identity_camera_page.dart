@@ -171,7 +171,8 @@ class _IdentityCameraPageState extends State<IdentityCameraPage>
       final file = await camera.takePicture();
       Uint8List data;
       try {
-        data = _face
+        // รูปบัตรและรูปคู่บัตรตัดให้ตรงกรอบที่ผู้ใช้เห็นตอนถ่าย
+        data = _face && !_withCard
             ? await FlutterImageCompress.compressWithList(
                 await file.readAsBytes(),
                 minWidth: 1800,
@@ -182,6 +183,9 @@ class _IdentityCameraPageState extends State<IdentityCameraPage>
             : await prepareIdentityCardPhoto(
                 file.path,
                 previewAspectRatio: 1 / camera.value.aspectRatio,
+                cropAspectRatio: _withCard
+                    ? identitySelfieWithCardAspectRatio
+                    : identityCardAspectRatio,
               );
       } finally {
         await clearCameraFile(file.path);
@@ -203,7 +207,13 @@ class _IdentityCameraPageState extends State<IdentityCameraPage>
     }
   }
 
-  Widget _cardCameraPreview(CameraController camera) => LayoutBuilder(
+  /// แสดงเฉพาะส่วนกลางของพรีวิวที่อยู่ในกรอบ ให้ตรงกับพื้นที่ที่ native ตัดจากภาพจริง
+  Widget _framedCameraPreview(
+    CameraController camera, {
+    required double frameAspectRatio,
+    required Widget overlay,
+    BorderRadius borderRadius = BorderRadius.zero,
+  }) => LayoutBuilder(
     builder: (context, constraints) {
       final previewSize = applyBoxFit(
         BoxFit.contain,
@@ -212,7 +222,7 @@ class _IdentityCameraPageState extends State<IdentityCameraPage>
       ).destination;
       final frameSize = applyBoxFit(
         BoxFit.contain,
-        const Size(identityCardAspectRatio, 1),
+        Size(frameAspectRatio, 1),
         previewSize * 0.94,
       ).destination;
       return Center(
@@ -221,7 +231,8 @@ class _IdentityCameraPageState extends State<IdentityCameraPage>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ClipRect(
+              ClipRRect(
+                borderRadius: borderRadius,
                 child: FittedBox(
                   fit: BoxFit.cover,
                   child: SizedBox.fromSize(
@@ -230,12 +241,7 @@ class _IdentityCameraPageState extends State<IdentityCameraPage>
                   ),
                 ),
               ),
-              const IgnorePointer(
-                child: CustomPaint(
-                  key: ValueKey('identity_card_capture_frame'),
-                  painter: _CardAlignmentGuides(),
-                ),
-              ),
+              IgnorePointer(child: overlay),
             ],
           ),
         ),
@@ -244,7 +250,31 @@ class _IdentityCameraPageState extends State<IdentityCameraPage>
   );
 
   Widget _livePreview(CameraController camera) {
-    if (!_face) return _cardCameraPreview(camera);
+    if (!_face) {
+      return _framedCameraPreview(
+        camera,
+        frameAspectRatio: identityCardAspectRatio,
+        overlay: const CustomPaint(
+          key: ValueKey('identity_card_capture_frame'),
+          painter: _CardAlignmentGuides(),
+        ),
+      );
+    }
+    if (_withCard) {
+      const radius = BorderRadius.all(Radius.circular(18));
+      return _framedCameraPreview(
+        camera,
+        frameAspectRatio: identitySelfieWithCardAspectRatio,
+        borderRadius: radius,
+        overlay: Container(
+          key: const ValueKey('identity_selfie_card_capture_frame'),
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.white, width: 2.5),
+            borderRadius: radius,
+          ),
+        ),
+      );
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -252,13 +282,13 @@ class _IdentityCameraPageState extends State<IdentityCameraPage>
         IgnorePointer(
           child: Center(
             child: FractionallySizedBox(
-              widthFactor: _withCard ? 0.95 : 0.72,
+              widthFactor: 0.72,
               child: AspectRatio(
                 aspectRatio: 0.75,
                 child: Container(
                   decoration: BoxDecoration(
                     border: Border.all(color: Colors.white, width: 2.5),
-                    borderRadius: BorderRadius.circular(_withCard ? 18 : 180),
+                    borderRadius: BorderRadius.circular(180),
                   ),
                 ),
               ),

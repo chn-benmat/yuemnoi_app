@@ -38,6 +38,11 @@ class _CameraPlatform extends CameraPlatform {
         lensDirection: CameraLensDirection.back,
         sensorOrientation: 90,
       ),
+      CameraDescription(
+        name: 'front',
+        lensDirection: CameraLensDirection.front,
+        sensorOrientation: 270,
+      ),
     ];
   }
 
@@ -195,10 +200,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final preview = find.ancestor(
-      of: find.byType(CameraPreview),
-      matching: find.byType(ClipRect),
-    );
+    final preview = find
+        .ancestor(
+          of: find.byType(CameraPreview),
+          matching: find.byType(ClipRRect),
+        )
+        .first;
     final frame = find.byKey(const ValueKey('identity_card_capture_frame'));
     expect(preview, findsOneWidget);
     expect(frame, findsOneWidget);
@@ -232,6 +239,68 @@ void main() {
     expect(image.bytes, jpeg);
 
     release.complete();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  testWidgets('รูปคู่บัตร: พรีวิวพอดีกรอบและตัด JPEG ตามสัดส่วนกรอบ', (
+    tester,
+  ) async {
+    platform.failInitialization = false;
+    platform.failDisposal = false;
+    platform.picture = XFile('captured-selfie.jpg');
+    final photo = img.Image(width: 60, height: 80);
+    img.fill(photo, color: img.ColorRgb8(20, 220, 20));
+    final jpeg = img.encodeJpg(photo);
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('yuemnoi/identity_card_photo');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return jpeg;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(380, 790);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: IdentityCameraPage(kind: IdentityCaptureKind.selfieWithCard),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final preview = find
+        .ancestor(
+          of: find.byType(CameraPreview),
+          matching: find.byType(ClipRRect),
+        )
+        .first;
+    final frame = find.byKey(
+      const ValueKey('identity_selfie_card_capture_frame'),
+    );
+    expect(frame, findsOneWidget);
+    final frameRect = tester.getRect(frame);
+    expect(frameRect, tester.getRect(preview));
+    expect(frameRect.width / frameRect.height, closeTo(0.75, 0.01));
+
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('ถ่ายภาพ'));
+      final timer = Stopwatch()..start();
+      while (find.text('ใช้รูปนี้').evaluate().isEmpty &&
+          timer.elapsed < const Duration(seconds: 2)) {
+        await tester.pump(const Duration(milliseconds: 16));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(find.text('ใช้รูปนี้'), findsOneWidget);
+    expect(calls.single.arguments, {
+      'path': 'captured-selfie.jpg',
+      'previewAspectRatio': 720 / 1280,
+      'cardAspectRatio': 0.75,
+    });
+
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
