@@ -57,9 +57,12 @@ abstract final class _DetailStyle {
   static const favorite = Color(0xFFE33B70);
   static const shadow = Color(0x0A342047);
 
+  // แกลเลอรีอยู่ใต้ _DetailTopBar ที่กินพื้นที่ status bar ไปแล้ว
+  // จึงไม่ต้องบวก padding ด้านบนของจอซ้ำ ไม่งั้นรูปจะห่างจากหัวเกินไป
   static double galleryHeight(BuildContext context) =>
-      (MediaQuery.sizeOf(context).width * .76).clamp(240.0, 340.0) +
-      MediaQuery.paddingOf(context).top;
+      (MediaQuery.sizeOf(context).width * .76).clamp(240.0, 340.0);
+
+  static const galleryPadding = EdgeInsets.fromLTRB(16, 4, 16, 28);
 }
 
 class ItemDetailScreen extends StatefulWidget {
@@ -603,7 +606,6 @@ class _ItemDetailLoadingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final galleryHeight = _DetailStyle.galleryHeight(context);
-    final topInset = MediaQuery.paddingOf(context).top;
 
     return ExcludeSemantics(
       key: const ValueKey('item-detail-skeleton'),
@@ -615,7 +617,7 @@ class _ItemDetailLoadingView extends StatelessWidget {
             SizedBox(
               height: galleryHeight,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(16, topInset + 20, 16, 36),
+                padding: _DetailStyle.galleryPadding,
                 child: const SkeletonShimmer(
                   child: SkeletonBox(height: double.infinity, borderRadius: 16),
                 ),
@@ -956,12 +958,7 @@ class _ImageGalleryState extends State<_ImageGallery> {
               itemCount: urls.length,
               onPageChanged: (page) => setState(() => _page = page),
               itemBuilder: (context, index) => Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  MediaQuery.paddingOf(context).top + 20,
-                  16,
-                  36,
-                ),
+                padding: _DetailStyle.galleryPadding,
                 child: Semantics(
                   button: true,
                   label:
@@ -1005,7 +1002,7 @@ class _ImageGalleryState extends State<_ImageGallery> {
           if (urls.length > 1)
             Positioned(
               right: 20,
-              bottom: 34,
+              bottom: 26,
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 11,

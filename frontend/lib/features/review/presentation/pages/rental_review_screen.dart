@@ -766,23 +766,18 @@ class _RentalReviewScreenState extends State<RentalReviewScreen> {
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-          const SizedBox(height: 24),
 
-          // Icon สำเร็จ
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: AppColors.primaryColor.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.check_circle_rounded,
-              color: AppColors.primaryColor,
-              size: 44,
+          Center(
+            child: Container(
+              height: 200,
+              width: 200,
+              decoration: const BoxDecoration(color: Colors.transparent),
+              child: Image.asset(
+                'assets/images/thanks.png',
+                fit: BoxFit.contain,
+              ),
             ),
           ),
-          const SizedBox(height: 16),
 
           const Text(
             'ส่งรีวิวสำเร็จ',
