@@ -45,13 +45,13 @@ void main() {
       (_) async => const ApiResponse(
         statusCode: 200,
         data: {
-          'total_satang': 35025,
+          'total_satang': 125025,
           'transactions': [
             {
               'item_name': 'กล้อง',
               'confirmed_at': '2026-11-26T12:30:00Z',
               'payment_method': 'cash',
-              'amount_satang': 15025,
+              'amount_satang': 105025,
             },
             {
               'item_name': 'ขาตั้ง',
@@ -65,12 +65,12 @@ void main() {
     );
 
     await openScreen(tester, api);
-    expect(find.text('฿ 350.25'), findsOneWidget);
+    expect(find.text('฿ 1,250.25'), findsOneWidget);
     expect(find.text('กล้อง'), findsOneWidget);
     expect(find.text('ขาตั้ง'), findsOneWidget);
     expect(find.textContaining('เงินสด'), findsOneWidget);
     expect(find.textContaining('PromptPay'), findsOneWidget);
-    expect(find.text('+฿150.25'), findsOneWidget);
+    expect(find.text('+฿1,050.25'), findsOneWidget);
   });
 
   testWidgets('shows history skeleton instead of a spinner while loading', (

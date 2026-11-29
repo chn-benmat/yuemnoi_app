@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/navigation/app_routes.dart';
@@ -191,13 +192,15 @@ class _BookingConfirmationPageState extends State<BookingConfirmationPage> {
                         color: Color(0xFF15803D),
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        'เลขออเดอร์: #$orderNumberStr',
-                        style: const TextStyle(
-                          fontFamily: AppTextStyles.fontFamily,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF15803D),
+                      Flexible(
+                        child: Text(
+                          'เลขออเดอร์: #$orderNumberStr',
+                          style: const TextStyle(
+                            fontFamily: AppTextStyles.fontFamily,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF15803D),
+                          ),
                         ),
                       ),
                     ],
@@ -205,42 +208,6 @@ class _BookingConfirmationPageState extends State<BookingConfirmationPage> {
                 ),
               ),
               const SizedBox(height: 14),
-              // Payment notice banner (Swiss clean neutral)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'ยังไม่มีการหักเงินในขั้นตอนนี้',
-                      style: TextStyle(
-                        fontFamily: AppTextStyles.fontFamily,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'คุณเลือกชำระด้วย ${_bookingData.isPromptPay ? 'พร้อมเพย์ (PromptPay)' : 'เงินสด (Cash)'} โดยจะชำระเงินในวันนัดรับของจริง หลังตรวจเช็กสภาพอุปกรณ์เรียบร้อยแล้วเท่านั้น',
-                      style: const TextStyle(
-                        fontFamily: AppTextStyles.fontFamily,
-                        fontSize: 12,
-                        color: Color(0xFF475569),
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              // Tabular Key-Value Summary
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -276,40 +243,12 @@ class _BookingConfirmationPageState extends State<BookingConfirmationPage> {
                       child: Divider(height: 1, color: Color(0xFFF1F5F9)),
                     ),
                     _buildSummaryRow(
-                      label: 'ยอดชำระเมื่อรับของ',
-                      value: '${_bookingData.totalPrice.toStringAsFixed(0)} ฿',
+                      label: 'ราคา',
+                      value:
+                          '${NumberFormat('#,##0', 'th').format(_bookingData.totalPrice)} ฿',
                       isBold: true,
                       valueColor: AppColors.primaryColor,
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              // Next steps list (Typographic 01, 02, 03)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'ขั้นตอนต่อไป',
-                      style: TextStyle(
-                        fontFamily: AppTextStyles.fontFamily,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.3,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _buildStepRow('01', 'นัดรับและตรวจสอบอุปกรณ์ตามที่ระบุ'),
-                    const SizedBox(height: 8),
-                    _buildStepRow('02', 'ชำระเงิน'),
                   ],
                 ),
               ),
@@ -595,6 +534,17 @@ class _BookingConfirmationPageState extends State<BookingConfirmationPage> {
                         final isConfirmed =
                             state.status == RentalRequestStatus.confirmed;
                         final hasPendingRental = state.rentalId != null;
+                        final buttonLabel = isConfirmed
+                            ? 'ดูรายละเอียดคำขอ'
+                            : _bookingData.isCustomerRequest
+                            ? 'ยืนยันคำขอเช่า'
+                            : hasPendingRental
+                            ? 'ยืนยันการเช่า'
+                            : _isCurrentUserOwner
+                            ? 'รอผู้เช่ายืนยัน'
+                            : _bookingData.originalMessageId != null
+                            ? 'ยืนยันคำขอเช่า'
+                            : 'ส่งคำขอเช่า';
                         return SizedBox(
                           width: double.infinity,
                           height: 56,
@@ -656,24 +606,16 @@ class _BookingConfirmationPageState extends State<BookingConfirmationPage> {
                                         ),
                                         const SizedBox(width: 8),
                                       ],
-                                      Text(
-                                        isConfirmed
-                                            ? 'ดูรายละเอียดคำขอ'
-                                            : _bookingData.isCustomerRequest
-                                            ? 'ยืนยันคำขอเช่า'
-                                            : hasPendingRental
-                                            ? 'ยืนยันการเช่า'
-                                            : (_isCurrentUserOwner
-                                                  ? 'รอผู้เช่ายืนยัน'
-                                                  : (_bookingData
-                                                                .originalMessageId !=
-                                                            null
-                                                        ? 'ยืนยันคำขอเช่า'
-                                                        : 'ส่งคำขอเช่า')),
-                                        style: const TextStyle(
-                                          fontFamily: AppTextStyles.fontFamily,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
+                                      Flexible(
+                                        child: Text(
+                                          buttonLabel,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontFamily:
+                                                AppTextStyles.fontFamily,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -726,6 +668,7 @@ class _BookingConfirmationPageState extends State<BookingConfirmationPage> {
     Color? valueColor,
   }) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (icon != null) ...[
           Icon(icon, size: 16, color: const Color(0xFF64748B)),
@@ -739,47 +682,16 @@ class _BookingConfirmationPageState extends State<BookingConfirmationPage> {
             color: Color(0xFF64748B),
           ),
         ),
-        const Spacer(),
-        Flexible(
+        const SizedBox(width: 12),
+        Expanded(
           child: Text(
             value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.end,
             style: TextStyle(
               fontFamily: AppTextStyles.fontFamily,
               fontSize: 13,
               fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
               color: valueColor ?? const Color(0xFF0F172A),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStepRow(String number, String text) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          number,
-          style: const TextStyle(
-            fontFamily: AppTextStyles.fontFamily,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: AppColors.primaryColor,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(
-              fontFamily: AppTextStyles.fontFamily,
-              fontSize: 12.5,
-              color: Color(0xFF334155),
-              height: 1.35,
             ),
           ),
         ),

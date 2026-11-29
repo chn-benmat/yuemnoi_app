@@ -1,0 +1,15 @@
+{
+  "id": "app-03",
+  "message": "อยากปล่อยเช่าของตัวเองบ้าง ต้องลงประกาศยังไงคะ",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "app_info"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[เรื่องแอป] ฝั่งผู้ให้เช่า ต้องไม่สับสนกับการหาของเช่า"
+}

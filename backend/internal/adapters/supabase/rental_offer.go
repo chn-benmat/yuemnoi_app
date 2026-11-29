@@ -3,6 +3,7 @@ package supabase
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -40,7 +41,20 @@ func (r *supabaseRentalRepository) ConfirmRental(ctx context.Context, userID str
 			params["p_request_revision"] = requestRevision
 		}
 		if err := r.client.DB.Rpc("confirm_chat_rental_request", params).ExecuteWithContext(ctx, &confirmed); err != nil {
-			return nil, mapRentalRepositoryError("confirm chat rental request", err)
+			confirmationErr := mapRentalRepositoryError("confirm chat rental request", err)
+			if errors.Is(confirmationErr, domain.ErrRentalStatusTransition) {
+				// งานหมดเวลาอาจยกเลิกคำขอระหว่างอ่านรายการครั้งแรกกับการยืนยัน
+				var expired []domain.RentalOrder
+				lookupErr := r.client.DB.From("booking_tb").Select("id").
+					Eq("id", strconv.FormatInt(rentalID, 10)).Eq("rental_request_message_id", strconv.FormatInt(messageID, 10)).
+					Eq("status", "cancelled").Eq("pickup_deadline_expired", "true").ExecuteWithContext(ctx, &expired)
+				if lookupErr != nil {
+					slog.Warn("ตรวจเหตุผลที่คำขอเช่าถูกยกเลิกไม่สำเร็จ", "rental_id", rentalID, "error", lookupErr)
+				} else if len(expired) == 1 {
+					return nil, domain.ErrRentalRequestExpired
+				}
+			}
+			return nil, confirmationErr
 		}
 		return &confirmed, nil
 	}

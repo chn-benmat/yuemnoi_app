@@ -133,6 +133,48 @@ func TestCustomerChatRequestConfirmationUsesTheLinkedCardAndPreservesPayment(t *
 	}
 }
 
+func TestCustomerChatRequestConfirmationDistinguishesPickupExpiryFromOtherCancellations(t *testing.T) {
+	for _, tc := range []struct {
+		name, rpcMessage, expiredBookings string
+		wantErr                           error
+	}{
+		{"expired before automatic cancellation", "rental_request_expired", "", domain.ErrRentalRequestExpired},
+		{"expired during confirmation", "rental_transition", `[{"id":25}]`, domain.ErrRentalRequestExpired},
+		{"cancelled for another reason", "rental_transition", `[]`, domain.ErrRentalStatusTransition},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/rest/v1/booking_tb":
+					query := r.URL.Query()
+					if query.Get("select") == "*" {
+						fmt.Fprint(w, `[{"id":25,"user_id":"renter","status":"pending","rental_request_message_id":36}]`)
+						return
+					}
+					if query.Get("id") != "eq.25" || query.Get("rental_request_message_id") != "eq.36" ||
+						query.Get("status") != "eq.cancelled" || query.Get("pickup_deadline_expired") != "eq.true" || tc.expiredBookings == "" {
+						t.Errorf("unexpected expiry lookup: %v", query)
+					}
+					fmt.Fprint(w, tc.expiredBookings)
+				case "/rest/v1/rpc/confirm_chat_rental_request":
+					w.WriteHeader(http.StatusBadRequest)
+					fmt.Fprintf(w, `{"code":"P0001","message":%q}`, tc.rpcMessage)
+				default:
+					t.Errorf("unexpected request: %s", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			repository := supabase.NewSupabaseRentalRepository(supabaseclient.CreateClient(server.URL, "test-key"))
+			_, err := repository.ConfirmRental(context.Background(), "owner", 25, "36", "", 0)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("confirmation error = %v, want %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestRentalCreationMapsDatabaseRejections(t *testing.T) {
 	for _, tc := range []struct {
 		failure, code string

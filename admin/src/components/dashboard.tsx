@@ -29,6 +29,7 @@ import {
 import {
   sections,
   display,
+  formatPrice,
   date,
   type Row,
   type Overview as Summary,
@@ -124,8 +125,16 @@ const columns: Record<string, Column[]> = {
       label: "รูปภาพ",
       render: (r) => <ImagePreview value={r.item_image_url} label="รูปสินค้า" />,
     },
-    { key: "hourly_rate", label: "ราคา/ชั่วโมง" },
-    { key: "daily_rate", label: "ราคา/วัน" },
+    {
+      key: "hourly_rate",
+      label: "ราคา/ชั่วโมง",
+      render: (r) => formatPrice(r.hourly_rate),
+    },
+    {
+      key: "daily_rate",
+      label: "ราคา/วัน",
+      render: (r) => formatPrice(r.daily_rate),
+    },
     {
       key: "status",
       label: "สถานะ",
@@ -163,7 +172,11 @@ const columns: Record<string, Column[]> = {
         </>
       ),
     },
-    { key: "total_price", label: "มูลค่าการจอง" },
+    {
+      key: "total_price",
+      label: "มูลค่าการจอง",
+      render: (r) => formatPrice(r.total_price),
+    },
     {
       key: "status",
       label: "สถานะ",

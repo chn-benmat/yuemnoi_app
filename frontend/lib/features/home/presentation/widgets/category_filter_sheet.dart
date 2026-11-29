@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../../core/constants/colors.dart';
+import '../../../../core/utils/baht_format.dart';
+import '../../../../core/utils/baht_input_formatter.dart';
 import '../../domain/entities/feed_category.dart';
 
 /// รายการตัวเลือกคะแนนรีวิว (1 ดาว ถึง 5 ดาว ไม่มีจุดทศนิยม)
@@ -201,18 +202,12 @@ class ActiveCategoryTag extends StatelessWidget {
         )
         .name;
 
-    String priceLabel = '';
-    if (minPrice != null && maxPrice != null) {
-      if (minPrice == 1) {
-        priceLabel = '≤ ฿$maxPrice';
-      } else {
-        priceLabel = '฿$minPrice - ฿$maxPrice';
-      }
-    } else if (minPrice != null) {
-      priceLabel = '≥ ฿$minPrice';
-    } else if (maxPrice != null) {
-      priceLabel = '≤ ฿$maxPrice';
-    }
+    final priceLabel = switch ((minPrice, maxPrice)) {
+      (null || 1, final max?) => '≤ ฿${formatBaht(max)}',
+      (final min?, final max?) => '฿${formatBaht(min)} - ฿${formatBaht(max)}',
+      (final min?, null) => '≥ ฿${formatBaht(min)}',
+      _ => '',
+    };
 
     String ratingLabel = '';
     if (minRating != null) {
@@ -366,14 +361,10 @@ class _FilterTopSheetDialogState extends State<_FilterTopSheetDialog> {
     _minRating = widget.initialMinRating;
 
     _minPriceController = TextEditingController(
-      text: widget.initialMinPrice != null
-          ? widget.initialMinPrice.toString()
-          : '',
+      text: _minPrice == null ? '' : formatBaht(_minPrice!),
     );
     _maxPriceController = TextEditingController(
-      text: widget.initialMaxPrice != null
-          ? widget.initialMaxPrice.toString()
-          : '',
+      text: _maxPrice == null ? '' : formatBaht(_maxPrice!),
     );
   }
 
@@ -698,7 +689,7 @@ class _FilterTopSheetDialogState extends State<_FilterTopSheetDialog> {
                 key: const ValueKey('filter-min-price-input'),
                 controller: _minPriceController,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: const [BahtInputFormatter()],
                 style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
@@ -741,8 +732,7 @@ class _FilterTopSheetDialogState extends State<_FilterTopSheetDialog> {
                 ),
                 onChanged: (value) {
                   setState(() {
-                    final trimmed = value.trim();
-                    _minPrice = trimmed.isEmpty ? null : int.tryParse(trimmed);
+                    _minPrice = int.tryParse(BahtInputFormatter.digits(value));
                   });
                 },
               ),
@@ -763,7 +753,7 @@ class _FilterTopSheetDialogState extends State<_FilterTopSheetDialog> {
                 key: const ValueKey('filter-max-price-input'),
                 controller: _maxPriceController,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: const [BahtInputFormatter()],
                 style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
@@ -806,8 +796,7 @@ class _FilterTopSheetDialogState extends State<_FilterTopSheetDialog> {
                 ),
                 onChanged: (value) {
                   setState(() {
-                    final trimmed = value.trim();
-                    _maxPrice = trimmed.isEmpty ? null : int.tryParse(trimmed);
+                    _maxPrice = int.tryParse(BahtInputFormatter.digits(value));
                   });
                 },
               ),
@@ -860,8 +849,8 @@ class _FilterTopSheetDialogState extends State<_FilterTopSheetDialog> {
             } else {
               _minPrice = min;
               _maxPrice = max;
-              _minPriceController.text = min?.toString() ?? '';
-              _maxPriceController.text = max?.toString() ?? '';
+              _minPriceController.text = min == null ? '' : formatBaht(min);
+              _maxPriceController.text = max == null ? '' : formatBaht(max);
             }
           });
         },

@@ -47,6 +47,7 @@ import '../widgets/chat_message_composer.dart';
 import '../widgets/chat_rental_safety_dialog.dart';
 import '../widgets/chat_skeleton_loading_view.dart';
 import '../widgets/chat_typing_indicator_bubble.dart';
+import '../widgets/rental_queue_card.dart';
 
 String _extractActualTextMessage(String raw) =>
     ChatReplyContent.messageText(raw);
@@ -60,6 +61,7 @@ class ChatDetailScreen extends StatelessWidget {
     this.rentalQueueSource,
     this.fetchItemDetail,
     this.getUnavailableRentalItemIds,
+    this.getRentalQueueItemImages,
     this.watchRentalAvailabilityChanges,
     this.getContactPhone,
     this.phoneCallService = const UrlPhoneCallService(),
@@ -71,6 +73,7 @@ class ChatDetailScreen extends StatelessWidget {
   final RentalQueueRemoteDataSource? rentalQueueSource;
   final Future<ItemDetail> Function(int)? fetchItemDetail;
   final Future<Set<int>> Function(Set<int>)? getUnavailableRentalItemIds;
+  final Future<Map<int, String>> Function(Set<int>)? getRentalQueueItemImages;
   final Stream<void> Function(int)? watchRentalAvailabilityChanges;
   final GetConversationContactPhoneUseCase? getContactPhone;
   final PhoneCallService phoneCallService;
@@ -91,6 +94,8 @@ class ChatDetailScreen extends StatelessWidget {
       getUnavailableRentalItemIds:
           getUnavailableRentalItemIds ??
           remoteDataSource.getUnavailableRentalItemIds,
+      getRentalQueueItemImages:
+          getRentalQueueItemImages ?? remoteDataSource.getRentalQueueItemImages,
       watchRentalAvailabilityChanges:
           watchRentalAvailabilityChanges ??
           remoteDataSource.watchRentalAvailabilityChanges,
@@ -121,6 +126,7 @@ class _ChatDetailView extends StatefulWidget {
     required this.getContactPhone,
     required this.phoneCallService,
     required this.getUnavailableRentalItemIds,
+    required this.getRentalQueueItemImages,
     required this.watchRentalAvailabilityChanges,
     this.initialMessageId,
     this.rentalQueueSource,
@@ -134,6 +140,7 @@ class _ChatDetailView extends StatefulWidget {
   final RentalQueueRemoteDataSource? rentalQueueSource;
   final Future<ItemDetail> Function(int)? fetchItemDetail;
   final Future<Set<int>> Function(Set<int>) getUnavailableRentalItemIds;
+  final Future<Map<int, String>> Function(Set<int>) getRentalQueueItemImages;
   final Stream<void> Function(int) watchRentalAvailabilityChanges;
 
   @override
@@ -168,6 +175,8 @@ class _ChatDetailViewState extends State<_ChatDetailView>
   bool _hasLoadedRentalQueueItems = false;
   Timer? _rentalQueueRefreshTimer;
   List<({int id, String name})> _rentalQueueItems = const [];
+  final _rentalQueueImages = ValueNotifier<Map<int, String?>>(const {});
+  final _loadingRentalQueueImageIds = <int>{};
   final _requestingRentalQueueItemIds = <int>{};
   final _rentalAvailabilitySubscriptions = <int, StreamSubscription<void>>{};
   Set<int> _rentalAvailabilityItemIds = const {};
@@ -324,6 +333,7 @@ class _ChatDetailViewState extends State<_ChatDetailView>
     _highlightTimer?.cancel();
     _rentalQueueRefreshTimer?.cancel();
     _watchRentalAvailabilityForItems(const {});
+    _rentalQueueImages.dispose();
     _messageController.removeListener(_onTextChanged);
     ActiveConversationTracker.instance.clearActive(widget.conversation.id);
     _scrollController.removeListener(_onScroll);
@@ -706,6 +716,11 @@ class _ChatDetailViewState extends State<_ChatDetailView>
           _rentalQueueItems = items;
         });
       }
+      if (mounted) {
+        unawaited(
+          _refreshRentalQueueImages(context.read<ChatDetailBloc>().state),
+        );
+      }
     } on RentalQueueRemoteException {
       // เก็บผลคิวล่าสุดไว้หากรีเฟรชไม่สำเร็จ
     } finally {
@@ -797,6 +812,47 @@ class _ChatDetailViewState extends State<_ChatDetailView>
   bool _canRequestRentalQueueForItem(int itemId) =>
       _rentalQueueItems.any((item) => item.id == itemId);
 
+  String? _queueItemImage(int? itemId) {
+    if (itemId == null) return null;
+    return _rentalQueueImages.value[itemId] ??
+        (_conversation.itemId == itemId ? _conversation.itemImageUrl : null);
+  }
+
+  Future<void> _refreshRentalQueueImages(ChatDetailState state) async {
+    if (!AuthSession.isAuthenticated) return;
+    final itemIds =
+        <int>{
+          for (final item in _rentalQueueItems) item.id,
+          for (final message in state.messages)
+            if (message.imageUrl?.trim().isNotEmpty != true)
+              if (RentalQueueCardData.fromMessage(message.message)
+                  case final card?)
+                card.itemId,
+        }..removeWhere(
+          (id) =>
+              _loadingRentalQueueImageIds.contains(id) ||
+              _rentalQueueImages.value.containsKey(id) ||
+              _queueItemImage(id)?.trim().isNotEmpty == true,
+        );
+    if (itemIds.isEmpty) return;
+
+    _loadingRentalQueueImageIds.addAll(itemIds);
+    try {
+      final images = await widget.getRentalQueueItemImages(itemIds);
+      if (!mounted) return;
+      setState(() {
+        _rentalQueueImages.value = {
+          ..._rentalQueueImages.value,
+          for (final itemId in itemIds) itemId: images[itemId],
+        };
+      });
+    } on Exception {
+      // การโหลดรูปไม่ควรขวางการอ่านสถานะหรือเข้าคิว
+    } finally {
+      _loadingRentalQueueImageIds.removeAll(itemIds);
+    }
+  }
+
   bool _hasRentalAvailability(int itemId) =>
       !AuthSession.isAuthenticated ||
       (_hasLoadedRentalQueueItems && _rentalAvailability.containsKey(itemId));
@@ -832,17 +888,55 @@ class _ChatDetailViewState extends State<_ChatDetailView>
       final itemId = await showModalBottomSheet<int>(
         context: context,
         showDragHandle: true,
+        backgroundColor: const Color(0xFFFAF7FF),
         builder: (sheetContext) => SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              const ListTile(title: Text('เลือกอุปกรณ์ที่ต้องการขอคิว')),
-              for (final item in items)
-                ListTile(
-                  title: Text(item.name),
-                  onTap: () => Navigator.pop(sheetContext, item.id),
+          top: false,
+          child: ValueListenableBuilder(
+            valueListenable: _rentalQueueImages,
+            builder: (context, _, _) => ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              shrinkWrap: true,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                  child: Text(
+                    'เลือกอุปกรณ์ที่ต้องการขอคิว',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: const Color(0xFF24163B),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-            ],
+                for (final item in items)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        leading: RentalQueueItemPhoto(
+                          imageUrl: _queueItemImage(item.id),
+                          size: 48,
+                        ),
+                        title: Text(
+                          item.name,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.primaryColor,
+                        ),
+                        onTap: () => Navigator.pop(sheetContext, item.id),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       );
@@ -905,6 +999,58 @@ class _ChatDetailViewState extends State<_ChatDetailView>
       return null;
     }
     return () => _openQueuedRentalRequest(message.id, queue);
+  }
+
+  Map<int, ({String inquiryId, String queueId, VoidCallback action})>
+  _queuedRequestsOnRenewedInquiries(
+    ChatDetailState state,
+    Map<String, String> inquiryReplacements,
+  ) {
+    if (_conversation.isOtherUserUnavailable) return {};
+    final bloc = context.read<ChatDetailBloc>();
+    final renewedInquiries = <int, ChatMessage>{};
+    for (final message in state.messages) {
+      if (!message.isMine ||
+          message.id.startsWith('temp_') ||
+          state.failedMessageIds.contains(message.id) ||
+          inquiryReplacements.containsKey(message.id)) {
+        continue;
+      }
+      if (_itemInquiry(message)
+          case ItemInquiryData(
+            itemId: final int itemId,
+            previousBookingId: final int _,
+          )
+          when bloc.hasResolvedItemOwnership(itemId) &&
+              !state.ownedItemIds.contains(itemId)) {
+        renewedInquiries[itemId] = message;
+      }
+    }
+    if (renewedInquiries.isEmpty) return {};
+
+    final requests =
+        <int, ({String inquiryId, String queueId, VoidCallback action})>{};
+    for (final message in state.messages.reversed) {
+      final queue = RentalQueueCardData.fromMessage(message.message);
+      if (queue == null || requests.containsKey(queue.itemId)) continue;
+      final inquiry = renewedInquiries[queue.itemId];
+      final acceptedAt = queue.acceptedAt;
+      // ข้อความสอบถามก่อนยืนยันสิทธิ์ยังใช้ปุ่มบนการ์ดคิวตามขั้นตอนเดิม
+      if (inquiry == null ||
+          acceptedAt == null ||
+          !inquiry.createdAt.isAfter(acceptedAt)) {
+        continue;
+      }
+      final action = _queuedRentalRequestAction(message, queue, state);
+      if (action != null) {
+        requests[queue.itemId] = (
+          inquiryId: inquiry.id,
+          queueId: message.id,
+          action: action,
+        );
+      }
+    }
+    return requests;
   }
 
   Future<void> _openQueuedRentalRequest(
@@ -1089,14 +1235,10 @@ class _ChatDetailViewState extends State<_ChatDetailView>
     }
     if (!canSend()) return;
 
-    final now = DateTime.now().toUtc().add(const Duration(hours: 7));
-    final today = DateUtils.dateOnly(now);
     final rentalType = itemDetail.hourlyPrice == null
         ? BookingRentalType.daily
         : BookingRentalType.hourly;
-    final pickupDate = rentalType == BookingRentalType.hourly && now.hour >= 9
-        ? DateUtils.addDaysToDate(today, 1)
-        : today;
+    final period = BookingRequestData.defaultRentalPeriod(rentalType);
 
     final itemInfo = BookingItemInfo(
       id: itemId,
@@ -1116,12 +1258,10 @@ class _ChatDetailViewState extends State<_ChatDetailView>
     final bookingData = BookingRequestData(
       item: itemInfo,
       rentalType: rentalType,
-      startDate: pickupDate,
-      endDate: rentalType == BookingRentalType.daily
-          ? DateUtils.addDaysToDate(pickupDate, 1)
-          : pickupDate,
-      startTime: const TimeOfDay(hour: 9, minute: 0),
-      endTime: const TimeOfDay(hour: 17, minute: 0),
+      startDate: period.startDate,
+      endDate: period.endDate,
+      startTime: period.startTime,
+      endTime: period.endTime,
       location: pickup.name,
       locationAddress: pickup.address,
       latitude: pickup.latitude,
@@ -1163,6 +1303,7 @@ class _ChatDetailViewState extends State<_ChatDetailView>
                       showAppPopup(context, content: Text(state.errorMessage!));
                     } else if (state.status == ChatDetailStatus.success &&
                         state.messages.isNotEmpty) {
+                      unawaited(_refreshRentalQueueImages(state));
                       if (state.messages.length > _lastMessageCount) {
                         final lastMsg = state.messages.last;
                         final openingAtInquiry =
@@ -1193,6 +1334,22 @@ class _ChatDetailViewState extends State<_ChatDetailView>
 
                     final inquiryReplacements = _inquiryReplacements(state);
                     final linkedRequestIds = inquiryReplacements.values.toSet();
+                    final queuedInquiryRequests =
+                        _queuedRequestsOnRenewedInquiries(
+                          state,
+                          inquiryReplacements,
+                        );
+                    VoidCallback? actionOnQueueCard(
+                      ChatMessage message,
+                      RentalQueueCardData? queue,
+                    ) {
+                      if (queuedInquiryRequests[queue?.itemId]?.queueId ==
+                          message.id) {
+                        return null;
+                      }
+                      return _queuedRentalRequestAction(message, queue, state);
+                    }
+
                     final renderItems = _buildRenderItems(
                       state.messages,
                       inquiryReplacements,
@@ -1289,6 +1446,8 @@ class _ChatDetailViewState extends State<_ChatDetailView>
                         }
 
                         final inquiry = _itemInquiry(item.message);
+                        final queuedInquiryRequest =
+                            queuedInquiryRequests[inquiry?.itemId];
                         final ownsInquiryItem = state.ownedItemIds.contains(
                           inquiry?.itemId,
                         );
@@ -1318,6 +1477,10 @@ class _ChatDetailViewState extends State<_ChatDetailView>
                             return _RentalUnavailableNotice(
                               key: itemKey,
                               itemName: itemName,
+                              imageUrl:
+                                  _queueItemImage(itemId) ??
+                                  item.message.imageUrl ??
+                                  inquiry.imageUrl,
                               canQueue: canQueue,
                             );
                           }
@@ -1455,6 +1618,9 @@ class _ChatDetailViewState extends State<_ChatDetailView>
                                       )
                                     : null,
                                 defaultItemId: _conversation.itemId,
+                                queueItemImageUrl: _queueItemImage(
+                                  rentalQueue?.itemId,
+                                ),
                                 onQueueAction:
                                     _conversation.isOtherUserUnavailable
                                     ? null
@@ -1462,11 +1628,14 @@ class _ChatDetailViewState extends State<_ChatDetailView>
                                         item.message,
                                         action,
                                       ),
-                                onSendQueuedRequest: _queuedRentalRequestAction(
-                                  item.message,
-                                  rentalQueue,
-                                  state,
-                                ),
+                                onSendQueuedRequest:
+                                    queuedInquiryRequest?.inquiryId ==
+                                        item.message.id
+                                    ? queuedInquiryRequest?.action
+                                    : actionOnQueueCard(
+                                        item.message,
+                                        rentalQueue,
+                                      ),
                                 onRetry: () {
                                   context.read<ChatDetailBloc>().add(
                                     ChatRetryMessageSent(
@@ -1505,6 +1674,9 @@ class _ChatDetailViewState extends State<_ChatDetailView>
                                 ChatMessageBubble(
                                   key: ValueKey(attachedQueue.message.id),
                                   message: attachedQueue.message,
+                                  queueItemImageUrl: _queueItemImage(
+                                    attachedQueue.data.itemId,
+                                  ),
                                   isReadOnly:
                                       _conversation.isOtherUserUnavailable,
                                   queueAlignment: item.message.isMine
@@ -1517,12 +1689,10 @@ class _ChatDetailViewState extends State<_ChatDetailView>
                                           attachedQueue.message,
                                           action,
                                         ),
-                                  onSendQueuedRequest:
-                                      _queuedRentalRequestAction(
-                                        attachedQueue.message,
-                                        attachedQueue.data,
-                                        state,
-                                      ),
+                                  onSendQueuedRequest: actionOnQueueCard(
+                                    attachedQueue.message,
+                                    attachedQueue.data,
+                                  ),
                                 ),
                               const SizedBox(height: 4),
                             ],
@@ -1648,6 +1818,7 @@ class _ChatDetailViewState extends State<_ChatDetailView>
                     ? const SizedBox.shrink()
                     : _RentalUnavailableNotice(
                         itemName: currentQueueItem.name,
+                        imageUrl: _queueItemImage(currentQueueItem.id),
                         canQueue: true,
                       );
               },
@@ -1934,31 +2105,31 @@ class _RentalUnavailableNotice extends StatelessWidget {
   const _RentalUnavailableNotice({
     super.key,
     required this.itemName,
+    required this.imageUrl,
     required this.canQueue,
   });
 
   final String itemName;
+  final String? imageUrl;
   final bool canQueue;
 
   @override
   Widget build(BuildContext context) {
+    final styles = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xFFF0E5FC),
-          borderRadius: BorderRadius.circular(14),
+          color: const Color(0xFFF3ECFC),
+          border: Border.all(color: const Color(0xFFE5DCEF)),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
-              const Icon(
-                Icons.schedule_rounded,
-                color: AppColors.primaryColor,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
+              RentalQueueItemPhoto(imageUrl: imageUrl, size: 48),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1966,12 +2137,19 @@ class _RentalUnavailableNotice extends StatelessWidget {
                     if (itemName.isNotEmpty)
                       Text(
                         itemName,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        style: styles.titleSmall?.copyWith(
+                          color: const Color(0xFF24163B),
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
+                    const SizedBox(height: 2),
                     Text(
                       canQueue
                           ? 'อุปกรณ์นี้กำลังถูกเช่า กรุณาต่อคิวเพื่อเช่าต่อ'
                           : 'อุปกรณ์นี้ยังไม่พร้อมให้เช่า',
+                      style: styles.bodySmall?.copyWith(
+                        color: const Color(0xFF51445F),
+                      ),
                     ),
                   ],
                 ),

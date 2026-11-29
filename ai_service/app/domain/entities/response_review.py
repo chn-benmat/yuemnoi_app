@@ -1,5 +1,5 @@
 """Internal response assessment; never a human-review certificate."""
-from typing import Literal
+from typing import ClassVar, Literal
 from pydantic import ConfigDict, Field, model_validator
 from app.domain.entities.catalog_guidance import GuidanceModel
 
@@ -21,8 +21,15 @@ class ResponseChecks(GuidanceModel):
     followups: bool
 
 
+class SkillResponseChecks(ResponseChecks):
+    # เฉพาะ skill pipeline: True = draft ตอบตามความหมายจริงของคำขอ; False = ตีความผิด ต้องรัน Understand ใหม่
+    request_understood: bool
+
+
 class ReviewAssessment(GuidanceModel):
-    check: Literal['relevance','completeness','neutral_voice','choice_equivalence','grounding','context','followups']
+    # request_understood มีเฉพาะผลตรวจของ skill pipeline; schema ของ pipeline เดิมไม่มี check นี้
+    check: Literal['relevance','completeness','neutral_voice','choice_equivalence','grounding','context','followups',
+                   'request_understood']
     reason: str = Field(min_length=1, description='Specific assessment against actual user evidence and original draft text; distinguish assistant authorship from quoted speech.',json_schema_extra={'x-provider-description':True})
     field_paths: list[str] = Field(description='Relevant exact JSON pointers relative to restored draft root. Empty only when that check has no applicable draft field.',json_schema_extra={'x-provider-description':True})
     passed: bool
@@ -63,9 +70,12 @@ class NativeResponseReview(GuidanceModel):
         return [ReviewAssessment(check=name, **assessment.model_dump())
                 for name, assessment in self.named_assessments]
 
+    # subclass ที่เพิ่ม check ใช้ model ของ checks ที่ตรงกับ assessment ของตัวเอง
+    checks_model: ClassVar[type[ResponseChecks]] = ResponseChecks
+
     @property
     def checks(self):
-        return ResponseChecks(**{assessment.check:assessment.passed for assessment in self.assessments})
+        return self.checks_model(**{assessment.check:assessment.passed for assessment in self.assessments})
 
     @property
     def semantic_pass(self):
@@ -136,3 +146,18 @@ class NeutralVoiceAssessment(ApplicableAssessment):
 
 NamedReviewAssessments.model_rebuild()
 NativeResponseReview.model_rebuild()
+
+
+class SkillNamedReviewAssessments(NamedReviewAssessments):
+    # แยกการตีความคำขอผิดออกจากข้อบกพร่องของข้อความ เพราะแก้ด้วยการเขียนใหม่อย่างเดียวไม่หาย
+    request_understood: ApplicableAssessment = Field(
+        description='Pass only when the draft serves what the user actually asked in the current message and relevant history: the same goals, item or topic and constraints. Fail when the whole draft rests on a misreading of the request, such as a different goal kind or equipment.',
+        json_schema_extra={'x-provider-description': True})
+
+
+class SkillResponseReview(NativeResponseReview):
+    """ผลตรวจของ skill pipeline: เหมือน pipeline เดิมแต่เพิ่ม request_understood เพื่อเลือกวิธี repair"""
+    checks_model: ClassVar[type[ResponseChecks]] = SkillResponseChecks
+    named_assessments: SkillNamedReviewAssessments = Field(alias='assessments',
+        description=NativeResponseReview.model_fields['named_assessments'].description,
+        json_schema_extra={'x-provider-description': True})

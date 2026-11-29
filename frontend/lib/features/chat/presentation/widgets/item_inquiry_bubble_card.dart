@@ -14,6 +14,7 @@ class ItemInquiryBubbleCard extends StatelessWidget {
     required this.inquiryData,
     this.isOwner,
     this.onSendBookingRequest,
+    this.onSendQueuedRequest,
     this.onTap,
   });
 
@@ -21,6 +22,7 @@ class ItemInquiryBubbleCard extends StatelessWidget {
   final ItemInquiryData inquiryData;
   final bool? isOwner;
   final void Function(ItemInquiryData)? onSendBookingRequest;
+  final VoidCallback? onSendQueuedRequest;
   final VoidCallback? onTap;
 
   @override
@@ -277,7 +279,8 @@ class ItemInquiryBubbleCard extends StatelessWidget {
 
             if (isOwner == false &&
                 message.isMine &&
-                onSendBookingRequest != null) ...[
+                (onSendBookingRequest != null ||
+                    onSendQueuedRequest != null)) ...[
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
@@ -295,10 +298,14 @@ class ItemInquiryBubbleCard extends StatelessWidget {
                     ),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
-                  onPressed: () => onSendBookingRequest!(inquiryData),
+                  onPressed:
+                      onSendQueuedRequest ??
+                      () => onSendBookingRequest!(inquiryData),
                   icon: const Icon(Icons.receipt_long_rounded, size: 15),
                   label: Text(
-                    'ส่งคำขอเช่าอุปกรณ์นี้',
+                    onSendQueuedRequest != null
+                        ? 'ส่งคำขอการเช่า'
+                        : 'ส่งคำขอเช่าอุปกรณ์นี้',
                     style: const TextStyle(
                       fontFamily: AppTextStyles.fontFamily,
                       fontSize: 12,

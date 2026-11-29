@@ -115,15 +115,15 @@ class BookingTimeRangePicker extends StatelessWidget {
 
   Future<void> _pickHourlyDate(BuildContext context) async {
     if (!isEditable || onDatesChanged == null) return;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = BookingRequestData.todayInBangkok;
     final initial = startDate.isBefore(today) ? today : startDate;
 
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
+      currentDate: today,
       firstDate: today,
-      lastDate: today.add(const Duration(days: 365)),
+      lastDate: DateUtils.addDaysToDate(today, 365),
       initialEntryMode: DatePickerEntryMode.calendarOnly,
       helpText: 'เลือกวันนัดรับของ',
       cancelText: 'ยกเลิก',

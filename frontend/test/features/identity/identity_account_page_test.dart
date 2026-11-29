@@ -634,8 +634,23 @@ void main() {
   testWidgets('ยืนยันก่อนส่ง ใช้รูปเดิม และล็อกฟอร์มเมื่อส่งสำเร็จ', (
     tester,
   ) async {
-    final repo = AccountRepository();
-    await open(tester, repo);
+    await tester.runAsync(
+      () =>
+          (FontLoader('Prompt')
+                ..addFont(rootBundle.load('assets/fonts/Prompt-Regular.ttf'))
+                ..addFont(rootBundle.load('assets/fonts/Prompt-Bold.ttf')))
+              .load(),
+    );
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final repo = AccountRepository()
+      ..consentVersion = identityCardRetentionConsentVersion;
+    await open(tester, repo, acceptConsent: false);
     await tester.ensureVisible(find.byKey(const ValueKey('first_name')));
     await tester.enterText(
       find.byKey(const ValueKey('first_name')),
@@ -646,11 +661,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.sends, 0);
     expect(find.text('ส่งข้อมูลให้เจ้าหน้าที่ตรวจสอบ?'), findsOneWidget);
-    await tester.tap(find.text('ยืนยันส่งข้อมูล'));
+    expect(find.text('ระหว่างรอตรวจสอบ'), findsOneWidget);
+    await tester.tap(find.text('กลับไปแก้ไข').hitTestable());
+    await tester.pumpAndSettle();
+    expect(repo.sends, 0);
+    expect(find.text('ชื่อใหม่'), findsOneWidget);
+    expect(find.text('ส่งข้อมูลให้เจ้าหน้าที่ตรวจสอบ?'), findsNothing);
+
+    await tester.tap(find.text('บันทึกข้อมูล'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ยืนยันส่งข้อมูล').hitTestable());
     await tester.pumpAndSettle();
     expect(repo.sends, 1);
     expect(find.text('ส่งข้อมูลแล้ว'), findsOneWidget);
-    await tester.tap(find.text('เข้าใจแล้ว'));
+    expect(find.text('ติดตามผลได้จากหน้าข้อมูลบัตรประชาชน'), findsOneWidget);
+    await tester.tap(find.text('เข้าใจแล้ว').hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('รอตรวจสอบ'), findsWidgets);
     expect(

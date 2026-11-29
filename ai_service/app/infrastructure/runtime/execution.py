@@ -76,6 +76,11 @@ class RuntimeExecutionGuard:
                 LOGICAL_CALL_BUDGET.reset(budget_token)
                 TURN_TRACE_ID.reset(trace_token)
 
+    def remaining_logical_calls(self):
+        # อ่านงบตัวเดียวกับที่ consume_logical_call หัก ไม่มีตัวนับคู่ขนาน
+        budget = LOGICAL_CALL_BUDGET.get()
+        return None if budget is None else max(0, budget.maximum - budget.used)
+
     def select_flow(self, flow):
         clock = self._clock.get()
         if clock is None:

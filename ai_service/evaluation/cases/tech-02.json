@@ -1,0 +1,15 @@
+{
+  "id": "tech-02",
+  "message": "ไมค์ไดนามิกกับคอนเดนเซอร์ อันไหนเหมาะอัดพอดแคสต์ในห้องที่เสียงก้อง",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "external_knowledge"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[ถามเทคนิค] ถามหลักการเลือกชนิดไมค์ ไม่ได้ขอเช่า ตอบเชิงความรู้พร้อมแหล่งอ้างอิง"
+}

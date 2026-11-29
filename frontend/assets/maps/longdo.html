@@ -6,6 +6,26 @@
   <style>
     html, body, #map { height: 100%; width: 100%; margin: 0; }
     body { background: #f1f5f9; }
+    .participant-pin {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 7px;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      background: white;
+      color: #1e293b;
+      font: bold 12px sans-serif;
+      white-space: nowrap;
+    }
+    .participant-pin::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      background: #2563eb;
+      border-radius: 100%;
+    }
+    .participant-pin--peer::before { background: #047857; }
   </style>
 </head>
 <body>
@@ -13,11 +33,14 @@
 <script>
   let map;
   let marker;
+  let ownPin;
+  let peerPin;
   let selectCenter = false;
   let warming = false;
   let initialized = false;
   let attributionInitialized = false;
   let routeBounds;
+  let fitRouteAfterSearch = true;
   const thaiConsonants = 'กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮ';
   const thaiMapNameLabel = [
     'let', 'localName', ['string', ['get', 'name_l'], ''],
@@ -128,7 +151,7 @@
           send('route', map.Route.distance(true));
           const route = map.Route.exportRouteLine();
           if (typeof route?.bound === 'function') routeBounds = route.bound();
-          fitRoute();
+          if (fitRouteAfterSearch) fitRoute();
         });
         map.Event.bind(longdo.EventName.GuideError, () => send('route', null));
         const finishStart = () => {
@@ -183,6 +206,24 @@
     map.location(point);
   }
 
+  function participantPin(previous, point, label, isPeer = false) {
+    if (previous && point && previous.point.lat === point.lat &&
+        previous.point.lon === point.lon && previous.label === label) return previous;
+    if (previous) map.Overlays.remove(previous.marker);
+    if (!point) return null;
+    const pin = new longdo.Marker(point, {
+      icon: { html: `<span class="participant-pin${isPeer ? ' participant-pin--peer' : ''}">${label}</span>` },
+      draggable: false
+    });
+    map.Overlays.add(pin);
+    return { marker: pin, point, label };
+  }
+
+  function setParticipantPins(own, peer, peerIsOwner) {
+    ownPin = participantPin(ownPin, own, 'ตำแหน่งของฉัน');
+    peerPin = participantPin(peerPin, peer, peerIsOwner ? 'ผู้ปล่อยเช่า' : 'ผู้เช่า', true);
+  }
+
   function fitRoute() {
     if (routeBounds) {
       map.bound(routeBounds, { padding: { top: 80, bottom: 34, left: 34, right: 74 }, maxZoom: 16 });
@@ -211,9 +252,10 @@
     send('pin-address', { requestId, result });
   }
 
-  function showRoute(origin, destination, lockMarkers = false) {
+  function showRoute(origin, destination, lockMarkers = false, useParticipantPins = false, fit = true) {
     try {
       map.Route.clear();
+      fitRouteAfterSearch = fit;
       routeBounds = {
         minLat: Math.min(origin.lat, destination.lat),
         maxLat: Math.max(origin.lat, destination.lat),
@@ -221,10 +263,20 @@
         maxLon: Math.max(origin.lon, destination.lon)
       };
       map.Route.auto(false);
-      if (marker) map.Overlays.remove(marker);
-      map.Route.add(origin);
-      map.Route.add(destination);
-      if (lockMarkers) {
+      if (useParticipantPins) {
+        // คงหมุดนัดรับและหมุด GPS แยกจากหมุดคำนวณเส้นทางของ Longdo
+        const hidden = point => new longdo.Marker(point, {
+          icon: { html: '<span hidden></span>' },
+          draggable: false
+        });
+        map.Route.add(hidden(origin));
+        map.Route.add(hidden(destination));
+      } else {
+        if (marker) map.Overlays.remove(marker);
+        map.Route.add(origin);
+        map.Route.add(destination);
+      }
+      if (lockMarkers || useParticipantPins) {
         for (const pin of map.Route.list()) pin.update({ draggable: false });
       }
       map.Route.search();

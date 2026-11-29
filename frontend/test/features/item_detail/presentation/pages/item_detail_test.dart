@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,19 +84,20 @@ void main() {
     String contactPhone = '',
   }) async {
     final repository = _MockItemDetailRepository();
+    final detail = item(
+      isOwner: isOwner,
+      imageUrls: imageUrls,
+      description: description,
+      status: status,
+      ownerVerified: ownerVerified,
+      longContent: longContent,
+      dualPricing: dualPricing,
+      reviews: reviews,
+    );
     final bloc = ItemDetailBloc(
       getItem: GetItemDetailUseCase(repository),
       updateItem: UpdateItemUseCase(repository),
-      initialItem: item(
-        isOwner: isOwner,
-        imageUrls: imageUrls,
-        description: description,
-        status: status,
-        ownerVerified: ownerVerified,
-        longContent: longContent,
-        dualPricing: dualPricing,
-        reviews: reviews,
-      ),
+      initialItem: detail,
     );
     addTearDown(bloc.close);
     await tester.pumpWidget(
@@ -111,6 +113,7 @@ void main() {
           child: ItemDetailScreen(
             itemId: 7,
             preview: preview,
+            previewItem: preview ? detail : null,
             complaintDataSource: ItemComplaintRemoteDataSource(
               apiClient: complaintApi,
             ),
@@ -120,6 +123,38 @@ void main() {
       ),
     );
     await tester.pump();
+  }
+
+  for (final preview in [false, true]) {
+    testWidgets(
+      '${preview ? 'owner preview' : 'renter detail'} has a white header and dark status icons',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.padding = const FakeViewPadding(top: 32, bottom: 24);
+        addTearDown(tester.view.reset);
+
+        await pumpDetail(tester, isOwner: preview, preview: preview);
+
+        final layer =
+            tester.binding.renderViews.single.debugLayer! as OffsetLayer;
+        final overlay = layer.find<SystemUiOverlayStyle>(const Offset(195, 16));
+        final headerColors = await tester.runAsync(() async {
+          final image = await layer.toImage(
+            const Rect.fromLTWH(0, 0, 390, 100),
+          );
+          final pixels = (await image.toByteData())!;
+          image.dispose();
+          return [
+            for (final y in [16, 56]) pixels.getUint32((y * 390 + 195) * 4),
+          ];
+        });
+
+        expect(headerColors, [0xFFFFFFFF, 0xFFFFFFFF]);
+        expect(overlay?.statusBarIconBrightness, Brightness.dark);
+        expect(overlay?.statusBarBrightness, Brightness.light);
+      },
+    );
   }
 
   testWidgets('shows occupied status on item details', (tester) async {

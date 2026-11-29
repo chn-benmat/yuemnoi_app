@@ -20,7 +20,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const MaterialApp(home: NotificationPage()));
 
-    expect(find.text('การแจ้งเตือน'), findsOneWidget);
+    expect(find.text('แจ้งเตือน'), findsOneWidget);
     expect(find.text('เข้าสู่ระบบเพื่อดูการแจ้งเตือน'), findsOneWidget);
   });
 
@@ -29,7 +29,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const MaterialApp(home: NotificationPage()));
 
-    final title = find.text('การแจ้งเตือน');
+    final title = find.text('แจ้งเตือน');
     expect(
       find.ancestor(
         of: title,

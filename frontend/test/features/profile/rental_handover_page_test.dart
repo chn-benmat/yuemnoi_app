@@ -134,12 +134,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
       }
       if (isOwner) {
-        final button = find.text('ยืนยันว่าได้รับเงินครบถ้วนแล้ว [฿1500]');
+        final button = find.text('ยืนยันรับเงิน');
         await tester.ensureVisible(button);
         await tester.tap(button);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        await tester.tap(find.widgetWithText(ElevatedButton, 'ยืนยัน'));
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'ยืนยันและเริ่มการเช่า'),
+        );
       } else {
         handover.active = true;
       }

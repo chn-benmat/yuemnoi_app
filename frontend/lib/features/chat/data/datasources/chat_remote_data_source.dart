@@ -258,6 +258,33 @@ class ChatRemoteDataSource {
     };
   }
 
+  Future<Map<int, String>> getRentalQueueItemImages(Set<int> itemIds) async {
+    if (itemIds.isEmpty || (!SupabaseConfig.isInitialized && _client == null)) {
+      return {};
+    }
+    final rows = await _supabaseClient
+        .from('item_tb')
+        .select('id,item_image_url')
+        .inFilter('id', itemIds.toList(growable: false));
+    final images = <int, String>{};
+    for (final row in rows) {
+      if (row['id'] case final int id) {
+        final raw = row['item_image_url'];
+        final urls = switch (raw) {
+          final String url => [url],
+          final List urls => urls.whereType<String>(),
+          _ => const <String>[],
+        };
+        final firstImage = urls
+            .map((url) => url.trim())
+            .where((url) => url.isNotEmpty)
+            .firstOrNull;
+        if (firstImage != null) images[id] = firstImage;
+      }
+    }
+    return images;
+  }
+
   Stream<void> watchRentalAvailabilityChanges(int itemId) {
     if (!SupabaseConfig.isInitialized && _client == null) {
       return const Stream.empty();

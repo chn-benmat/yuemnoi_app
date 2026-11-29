@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../../../core/constants/colors.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/theme/app_text_styles.dart';
+import '../../../../../core/utils/baht_format.dart';
 import '../../../../../core/widgets/rental_countdown_timer_widget.dart';
 import '../../../../../core/widgets/skeleton_shimmer.dart';
 import '../../../domain/entities/rental_booking.dart';
@@ -1227,7 +1228,7 @@ class RentalStatusCard extends StatelessWidget {
                     ),
                     if (item.totalPrice != null) ...[
                       Text(
-                        '฿${item.totalPrice}',
+                        '฿${formatBaht(item.totalPrice!)}',
                         style: const TextStyle(
                           fontFamily: AppTextStyles.fontFamily,
                           fontSize: 14.5,
@@ -1563,7 +1564,7 @@ class _RentalStatusDetailSheet extends StatelessWidget {
                     ),
                     if (item.totalPrice != null)
                       Text(
-                        '฿${item.totalPrice}',
+                        '฿${formatBaht(item.totalPrice!)}',
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
@@ -1646,7 +1647,7 @@ class _RentalStatusDetailSheet extends StatelessWidget {
                       const Divider(height: 16),
                       _buildInfoRow(
                         'ยอดรวมทั้งหมด',
-                        '฿${item.totalPrice}',
+                        '฿${formatBaht(item.totalPrice!)}',
                         valueColor: AppColors.primaryColor,
                         isBold: true,
                       ),

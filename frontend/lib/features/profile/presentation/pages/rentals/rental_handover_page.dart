@@ -14,6 +14,7 @@ import '../../../../../core/widgets/map_control_button.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/network/auth_session.dart';
 import '../../../../../core/utils/auth_guard.dart';
+import '../../../../../core/utils/baht_format.dart';
 import '../../../../../core/services/phone_call_service.dart';
 import '../../../../../core/theme/app_text_styles.dart';
 import '../../../../booking/domain/entities/booking_request_model.dart';
@@ -23,6 +24,8 @@ import '../../../data/repositories/rental_management_repository_impl.dart';
 import '../../../domain/usecases/update_booking_status_usecase.dart';
 import '../../widgets/rentals/rental_pickup_payment_modal.dart';
 import '../../../data/datasources/rental_contact_remote_data_source.dart';
+import '../../../data/datasources/rental_pickup_location_remote_data_source.dart';
+import '../../bloc/rental_pickup_tracking_cubit.dart';
 import '../../../../chat/data/datasources/chat_remote_data_source.dart';
 
 class RentalHandoverPage extends StatefulWidget {
@@ -51,6 +54,10 @@ class RentalHandoverPage extends StatefulWidget {
   final bool returnToPreviousChat;
   final UpdateBookingStatusUseCase? updateBookingStatusUseCase;
 
+  /// ใช้แทนตัวติดตามตำแหน่งจริงในเทสต์
+  final RentalPickupTrackingCubit Function(int bookingId)?
+  pickupTrackingFactory;
+
   const RentalHandoverPage({
     super.key,
     this.bookingData,
@@ -77,7 +84,17 @@ class RentalHandoverPage extends StatefulWidget {
     this.phoneCallService = const UrlPhoneCallService(),
     this.returnToPreviousChat = false,
     this.updateBookingStatusUseCase,
+    this.pickupTrackingFactory,
   });
+
+  /// คำนวณเส้นทางใหม่เมื่อผู้ใช้ขยับเกินระยะนี้ เพื่อไม่เรียก Longdo ถี่ตาม GPS ที่แกว่ง
+  static const rerouteDistanceMeters = 25.0;
+
+  @visibleForTesting
+  static bool needsReroute(LatLng? routedOrigin, LatLng current) =>
+      routedOrigin == null ||
+      const Distance().as(LengthUnit.Meter, routedOrigin, current) >=
+          rerouteDistanceMeters;
 
   @override
   State<RentalHandoverPage> createState() => _RentalHandoverPageState();
@@ -99,19 +116,72 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
         mapPoint(widget.pickupLatitude, widget.pickupLongitude);
   }
 
+  // ติดตาม GPS ของตัวเองและพิกัดที่อีกฝ่ายแชร์ เฉพาะเส้นทางนัดรับ
+  RentalPickupTrackingCubit? _tracking;
+  StreamSubscription<PickupTrackingState>? _trackingChanges;
+
+  void _startPickupTracking() {
+    final bookingId = _resolvedBookingId;
+    if (_isReturn ||
+        _destination == null ||
+        bookingId == null ||
+        bookingId <= 0) {
+      return;
+    }
+    final actor = AuthSession.userId;
+    final tracking = _tracking =
+        widget.pickupTrackingFactory?.call(bookingId) ??
+        RentalPickupTrackingCubit(
+          sync: actor == null
+              ? null
+              : RentalPickupLocationRemoteDataSource(bookingId, actor).sync,
+        );
+    _trackingChanges = tracking.stream.listen(_onTrackingChanged);
+    // ขอสิทธิ์ GPS ตั้งแต่เปิดหน้า เพื่อคำนวณระยะทางได้ทันทีที่แผนที่พร้อม
+    tracking.setActive(true);
+  }
+
+  void _onTrackingChanged(PickupTrackingState state) {
+    if (!mounted) return;
+    setState(() {});
+    final own = state.own;
+    final destination = _destination;
+    if (own == null || destination == null || !_mapReady) return;
+    if (RentalHandoverPage.needsReroute(_routeOrigin, own)) {
+      // เดินตามเส้นทางอยู่ จึงไม่ซูมแผนที่ใหม่ทุกครั้งที่ขยับ
+      unawaited(
+        _showRoute(
+          destination,
+          requestPermission: false,
+          fit: _routeOrigin == null,
+        ),
+      );
+    }
+  }
+
+  Future<LatLng?> _currentOrigin({required bool requestPermission}) async {
+    final tracking = _tracking;
+    if (tracking == null) {
+      final position = await getMapDevicePosition(
+        requestPermission: requestPermission,
+      );
+      return mapPoint(position?.latitude, position?.longitude);
+    }
+    if (tracking.state.own == null) await tracking.locate();
+    return tracking.state.own;
+  }
+
   Future<void> _showRoute(
     LatLng destination, {
     bool requestPermission = true,
     bool centerOnUser = false,
+    bool fit = true,
   }) async {
     if (_calculatingRoute) return;
     setState(() => _calculatingRoute = true);
     try {
-      final position = await getMapDevicePosition(
-        requestPermission: requestPermission,
-      );
+      final origin = await _currentOrigin(requestPermission: requestPermission);
       if (!mounted) return;
-      final origin = mapPoint(position?.latitude, position?.longitude);
       if (origin == null) {
         if (requestPermission) {
           _showMapMessage('กรุณาอนุญาตให้เข้าถึงตำแหน่งเพื่อแสดงเส้นทาง');
@@ -123,6 +193,8 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
         origin,
         destination,
         lockMarkers: _isReturn,
+        useParticipantPins: _tracking != null,
+        fit: fit,
       );
       if (mounted && centerOnUser) await _map.currentState?.centerOn(origin);
       if (!mounted) return;
@@ -135,8 +207,24 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
         _showMapMessage('เปิดเส้นทางไม่ได้ กรุณาตรวจสอบ GPS และอินเทอร์เน็ต');
       }
     } finally {
-      if (mounted) setState(() => _calculatingRoute = false);
+      if (mounted) {
+        setState(() => _calculatingRoute = false);
+        // ตำแหน่งที่ขยับระหว่างคำนวณรอบก่อนจะถูกนำมาคำนวณต่อ
+        final state = _tracking?.state;
+        if (state != null) _onTrackingChanged(state);
+      }
     }
+  }
+
+  void _toggleLocationSharing() {
+    final tracking = _tracking;
+    if (tracking == null) return;
+    tracking.toggleSharing();
+    _showMapMessage(
+      tracking.state.sharing
+          ? 'แชร์ตำแหน่งให้${_isOwner ? 'ผู้เช่า' : 'ผู้ปล่อยเช่า'}แล้ว ระหว่างเปิดหน้านี้'
+          : 'หยุดแชร์ตำแหน่งแล้ว',
+    );
   }
 
   void _showMapMessage(String message) {
@@ -378,10 +466,13 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
     super.initState();
     _resolveInitialData();
     _watchRenterPayment();
+    if (_canViewBooking && LongdoMapView.isAvailable) _startPickupTracking();
   }
 
   @override
   void dispose() {
+    _trackingChanges?.cancel();
+    _tracking?.close();
     _paymentWatcher?.dispose();
     super.dispose();
   }
@@ -517,7 +608,7 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
           final compact = constraints.maxHeight < 520;
           return Column(
             children: [
-              _buildHeader(context, flushMap: hasMap && _isReturn),
+              _buildHeader(context, hasMap: hasMap),
               if (hasMap)
                 Expanded(
                   child: Stack(
@@ -530,6 +621,14 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
                         preferThaiLabels: _isReturn,
                         waitForFirstFrame: _isReturn,
                         collapseAttribution: _isReturn,
+                        ownPosition: _tracking?.state.own,
+                        peerPosition: switch (_tracking?.state.peer) {
+                          final peer? => (
+                            point: peer.point,
+                            isOwner: peer.isOwner,
+                          ),
+                          null => null,
+                        },
                         onReady: (ready) {
                           setState(() => _mapReady = ready);
                           if (ready)
@@ -566,14 +665,11 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
     );
   }
 
-  Widget _buildHeader(BuildContext context, {required bool flushMap}) =>
+  Widget _buildHeader(BuildContext context, {required bool hasMap}) =>
       AppPageHeader(
-        bottomSafeArea: !flushMap,
-        padding: EdgeInsets.fromLTRB(16, 8, 16, flushMap ? 0 : 8),
+        bottomSafeArea: true,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
-          crossAxisAlignment: flushMap
-              ? CrossAxisAlignment.end
-              : CrossAxisAlignment.center,
           children: [
             // ปุ่มย้อนกลับ
             _buildGlassIconButton(
@@ -612,7 +708,7 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        LongdoMapView.isAvailable && _destination != null
+                        hasMap
                             ? (_isReturn
                                   ? 'เส้นทางคืนสินค้า'
                                   : 'เส้นทางนัดรับอุปกรณ์')
@@ -689,7 +785,7 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
         onPressed: _calculatingRoute
             ? null
             : () {
-                final origin = _routeOrigin;
+                final origin = _tracking?.state.own ?? _routeOrigin;
                 if (origin == null) {
                   unawaited(_showRoute(point, centerOnUser: true));
                 } else {
@@ -697,6 +793,23 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
                 }
               },
       ),
+      if (_tracking case final tracking? when tracking.state.canShare)
+        MapControlButton(
+          circular: true,
+          icon: tracking.state.sharing
+              ? Icons.location_disabled_rounded
+              : Icons.share_location_rounded,
+          tooltip: tracking.state.sharing
+              ? 'หยุดแชร์ตำแหน่ง'
+              : 'แชร์ตำแหน่งให้${_isOwner ? 'ผู้เช่า' : 'ผู้ปล่อยเช่า'}',
+          backgroundColor: tracking.state.sharing
+              ? const Color(0xFF2563EB)
+              : Colors.white,
+          color: tracking.state.sharing
+              ? Colors.white
+              : const Color(0xFF334155),
+          onPressed: tracking.state.own == null ? null : _toggleLocationSharing,
+        ),
     ],
   );
 
@@ -878,7 +991,7 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
                     ),
                     if (_resolvedPrice > 0) ...[
                       Text(
-                        '${_resolvedPrice.toStringAsFixed(0)} ฿',
+                        '${formatBaht(_resolvedPrice, decimalDigits: 0)} ฿',
                         style: const TextStyle(
                           fontFamily: AppTextStyles.fontFamily,
                           fontSize: 15,

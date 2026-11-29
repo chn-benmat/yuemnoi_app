@@ -105,6 +105,10 @@ void main() {
         Future<void> openSheet({required bool isOwner}) async {
           await tester.pumpWidget(
             MaterialApp(
+              builder: (context, child) => MediaQuery.withClampedTextScaling(
+                minScaleFactor: isOwner ? 1.5 : 1,
+                child: child!,
+              ),
               home: Scaffold(
                 body: Builder(
                   builder: (context) => TextButton(
@@ -113,7 +117,7 @@ void main() {
                         context,
                         bookingId: 501,
                         itemTitle: 'Sony A7 IV',
-                        totalPrice: 1500,
+                        totalPrice: 1200,
                         paymentMethod: isOwner ? method : 'promptpay',
                         initialIsOwner: isOwner,
                         initialStep: 1,
@@ -131,15 +135,36 @@ void main() {
           await tester.pumpAndSettle();
         }
 
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 640);
+        addTearDown(tester.view.reset);
         await openSheet(isOwner: true);
-        final confirm = find.text('ยืนยันว่าได้รับเงินครบถ้วนแล้ว [฿1500]');
+        expect(find.byTooltip('ปิดหน้ารับชำระเงิน'), findsOneWidget);
+        expect(find.text('ยอดค่าเช่า'), findsOneWidget);
+        expect(find.text('฿1,500'), findsOneWidget);
+        final confirm = find.text('ยืนยันรับเงิน');
         expect(confirm, findsOneWidget);
         await tester.ensureVisible(confirm);
         await tester.tap(confirm);
         await tester.pumpAndSettle();
-        expect(find.byType(AlertDialog), findsOneWidget);
+        final dialog = find.byType(AlertDialog);
+        expect(dialog, findsOneWidget);
+        for (final label in [
+          'Sony A7 IV',
+          '฿1,500',
+          method == 'cash' ? 'เงินสด' : 'พร้อมเพย์',
+          method == 'cash'
+              ? 'นับเงินสดจากผู้เช่าให้ครบก่อนยืนยัน'
+              : 'ตรวจสอบยอดเงินเข้าในแอปธนาคารก่อนยืนยัน',
+        ]) {
+          expect(
+            find.descendant(of: dialog, matching: find.text(label)),
+            findsOneWidget,
+          );
+        }
+        expect(tester.takeException(), isNull);
         expect(active, isFalse);
-        await tester.tap(find.text('ยกเลิก'));
+        await tester.tap(find.text('กลับไปตรวจยอด'));
         await tester.pumpAndSettle();
         expect(find.byType(RentalPickupPaymentModal), findsOneWidget);
         expect(active, isFalse);
@@ -147,13 +172,16 @@ void main() {
 
         await tester.tap(confirm);
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(ElevatedButton, 'ยืนยัน'));
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'ยืนยันและเริ่มการเช่า'),
+        );
         await tester.pumpAndSettle();
         expect(statuses, ['active']);
         expect(find.byType(RentalPickupPaymentModal), findsNothing);
         expect(find.text('Open booking').hitTestable(), findsOneWidget);
         verify(() => client.post(path, headers: headers)).called(1);
 
+        tester.view.reset();
         active = false;
         SharedPreferences.setMockInitialValues({
           'handover_progress_step_booking_501': 2,
@@ -260,7 +288,7 @@ void main() {
       expect(find.byType(QrImageView), findsNothing);
       final confirmButton = find.widgetWithText(
         ElevatedButton,
-        'ยืนยันว่าได้รับเงินครบถ้วนแล้ว [฿1999.50]',
+        'ยืนยันรับเงิน',
       );
       expect(confirmButton, findsNothing);
       final saveButton = find.widgetWithText(
@@ -292,7 +320,11 @@ void main() {
       expect(confirm.onPressed, isNotNull);
       expect(find.byType(TextFormField), findsNothing);
       expect(saveButton, findsNothing);
-      expect(tester.getSize(confirmButton), saveSize);
+      // ปุ่มสูงขึ้นได้เมื่อข้อความตัดบรรทัด (รองรับตัวอักษรใหญ่) จึงเทียบความกว้างและความสูงขั้นต่ำแทนขนาดเป๊ะ
+      final confirmSize = tester.getSize(confirmButton);
+      expect(confirmSize.width, saveSize.width);
+      expect(confirmSize.height, greaterThanOrEqualTo(48));
+      expect(saveSize.height, greaterThanOrEqualTo(48));
       expect(
         confirm.style!.backgroundColor!.resolve({}),
         saveStyle.backgroundColor!.resolve({}),

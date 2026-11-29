@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Literal
 from pydantic import BaseModel
 
-Stage = Literal["planning", "evidence", "review", "repair"]
+Stage = Literal["planning", "shortlist", "evidence", "review", "repair"]
 
 
 @dataclass(frozen=True)

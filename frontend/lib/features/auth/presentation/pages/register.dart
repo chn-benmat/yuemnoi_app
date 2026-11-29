@@ -9,6 +9,7 @@ import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/services/app_permission_service.dart';
 import '../../../../core/utils/app_image_compressor.dart';
 import '../../../../core/utils/app_form_validators.dart';
+import '../../../../core/widgets/app_illustrated_dialog.dart';
 import '../../../../core/widgets/responsive_app_bar_title.dart';
 import '../../../../core/widgets/responsive_page_body.dart';
 import '../../../../core/widgets/app_primary_button.dart';
@@ -135,18 +136,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Future<void> _showEmailConfirmation(String email) async {
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('ยืนยันอีเมลของคุณ'),
-        content: Text(
-          'ตรวจสอบกล่องจดหมายของ $email แล้วกดลิงก์ในอีเมลยืนยัน '
-          'หากไม่พบ ให้ตรวจสอบโฟลเดอร์สแปม',
-        ),
-        actions: [
-          TextButton(
+      barrierColor: AppIllustratedDialog.barrierColor,
+      builder: (dialogContext) => AppIllustratedDialog(
+        title: 'ยืนยันอีเมลของคุณ',
+        imageAsset: 'assets/images/yuemnoi.png',
+        message: 'ตรวจสอบกล่องจดหมายของ\n$email',
+        infoIcon: Icons.mail_outline_rounded,
+        infoTitle: 'เปิดลิงก์ยืนยันในอีเมล',
+        infoMessage: 'หากไม่พบอีเมล ให้ตรวจสอบโฟลเดอร์สแปม',
+        actions: SizedBox(
+          width: double.infinity,
+          child: FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('เข้าใจแล้ว'),
+            style: AppIllustratedDialog.actionStyle.merge(
+              FilledButton.styleFrom(
+                backgroundColor: AppColors.primaryColor,
+                foregroundColor: Colors.white,
+              ),
+            ),
+            child: const Text('เข้าใจแล้ว', textAlign: TextAlign.center),
           ),
-        ],
+        ),
       ),
     );
     if (mounted && ModalRoute.of(context)?.isCurrent == true) {

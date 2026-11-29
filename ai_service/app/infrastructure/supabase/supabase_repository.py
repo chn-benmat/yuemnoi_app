@@ -1,11 +1,12 @@
 import json
 from math import isfinite
-from typing import List, Optional
+from typing import Dict, List, Optional
 import httpx
 
 from app.core.config import settings
 from app.core.exceptions import DatabaseException
 from app.core.logging import logger
+from app.domain.entities.candidate import CandidateRecord, candidate_record
 from app.domain.entities.item import Item
 from app.domain.interfaces.cache_service import CacheServiceInterface
 from app.domain.interfaces.item_repository import ItemRepositoryInterface
@@ -17,6 +18,7 @@ class SupabaseRepository(ItemRepositoryInterface):
     """Supabase PostgREST repository for item_tb with in-memory caching."""
 
     CACHE_KEY = "all_items"
+    CANDIDATES_CACHE_KEY = "candidate_records"
 
     def __init__(
         self,
@@ -34,6 +36,8 @@ class SupabaseRepository(ItemRepositoryInterface):
         self._timeout = self._runtime.http.timeout_seconds if timeout is None else timeout
         self._http = http_client
         self._owns_http = http_client is None
+        # สำเนาล่าสุดเมื่อไม่มี cache service เพื่อให้ get_candidate_records ไม่ต้องคำนวณซ้ำ
+        self._records: Optional[Dict[str, CandidateRecord]] = None
 
     async def start(self):
         if self._http is None:
@@ -123,12 +127,37 @@ class SupabaseRepository(ItemRepositoryInterface):
                 raise DatabaseException(f"Failed to fetch items from Supabase: status {resp.status_code}")
             rows = resp.json()
             items = [self._map_row_to_item(r) for r in rows]
+            # คำนวณข้อมูลย่อครั้งเดียวตอนอ่านคลังใหม่ แทนการคำนวณทุก request
+            records = self._candidate_records(items)
+            self._records = records
             if self._cache:
                 await self._cache.set(self.CACHE_KEY, items, ttl_seconds=settings.CACHE_TTL_SECONDS)
+                await self._cache.set(self.CANDIDATES_CACHE_KEY, records, ttl_seconds=settings.CACHE_TTL_SECONDS)
             return items
         except httpx.RequestError as exc:
             logger.error(f"Network error querying Supabase: {exc}")
             raise DatabaseException(f"Network error accessing Supabase: {exc}") from exc
+
+    def _candidate_records(self, items: List[Item]) -> Dict[str, CandidateRecord]:
+        limit = self._runtime.retrieve.description_characters
+        return {item.id: candidate_record(item, limit) for item in items}
+
+    async def get_candidate_records(self, *, refresh: bool = False) -> Dict[str, CandidateRecord]:
+        """ข้อมูลสินค้าแบบย่อที่เตรียมไว้พร้อม cache รายการสินค้า
+        dict ที่คืนเป็น state ของ cache ที่ใช้ร่วมกันทุก request ผู้เรียกต้องอ่านอย่างเดียว ห้ามแก้ไข"""
+        if not refresh:
+            cached = await self._cache.get(self.CANDIDATES_CACHE_KEY) if self._cache else self._records
+            if cached is not None:
+                return cached
+            if self._cache:
+                # รายการสินค้ายังอยู่ใน cache แต่ข้อมูลย่อหมดอายุก่อน ให้คำนวณจากชุดเดิมโดยไม่ยิง DB
+                items = await self._cache.get(self.CACHE_KEY)
+                if items is not None:
+                    records = self._candidate_records(items)
+                    await self._cache.set(self.CANDIDATES_CACHE_KEY, records, ttl_seconds=settings.CACHE_TTL_SECONDS)
+                    return records
+        await self.get_all_items(refresh=True)
+        return self._records or {}
 
     async def search_items(self, query: str, category: Optional[str] = None) -> List[Item]:
         """Filter items in memory from cached catalog."""

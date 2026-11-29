@@ -1,0 +1,15 @@
+{
+  "id": "tech-04",
+  "message": "เต็นท์กันน้ำ 3000 มม. คืออะไร ตากฝนทั้งคืนไหวมั้ย",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "external_knowledge"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[ถามเทคนิค] ความหมายของค่า water column ต้องอ้างแหล่งและบอกข้อจำกัด"
+}

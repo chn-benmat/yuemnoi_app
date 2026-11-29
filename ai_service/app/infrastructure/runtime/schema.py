@@ -3,9 +3,11 @@
 import hashlib
 import hmac
 import json
+import math
+import os
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, ValidationInfo, model_validator
 from app.domain.entities.catalog_guidance import QuestionnaireChoicePolicy
 
 
@@ -44,6 +46,61 @@ class ApprovedDocument(Strict):
     def valid_approval(self):
         if not hmac.compare_digest(self.approval.content_sha256.encode("utf-8"), self.approval_digest().encode("ascii")):
             raise ValueError("Configuration changed since approval")
+        return self
+
+
+DRAFT_DOCUMENTS_FLAG = "AI_ALLOW_DRAFT_DOCUMENTS"
+
+
+def drafts_allowed() -> bool:
+    # อ่านจาก process environment ตอน validate เพราะ runtime ถูกโหลดก่อน Settings จะสร้างเสร็จ
+    return os.environ.get(DRAFT_DOCUMENTS_FLAG, "").strip().lower() == "true"
+
+
+class PendingApproval(Strict):
+    # ฉบับร่างยังไม่มีผู้อนุมัติและไม่มี digest ที่อ้างว่าเจ้าของรับรองเนื้อหาแล้ว
+    approved_by: None
+    approved_at: None
+    authorization: str = Field(min_length=1)
+    content_sha256: None
+
+
+class DraftableDocument(Strict):
+    """Approved documents load in production; drafts only with an explicit development flag."""
+
+    schema_version: Literal["2"]
+    version: str = Field(min_length=1)
+    status: Literal["approved", "draft"]
+    production_enabled: bool
+    approval: Approval | PendingApproval
+
+    def _digest(self, material):
+        return hashlib.sha256(json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    def approval_digest(self):
+        return self._digest(self.model_dump(mode="json", exclude={"approval"}))
+
+    def digest_when_approved(self):
+        # digest ที่เจ้าของต้องใส่เมื่ออนุมัติ เนื้อหาเหมือนเดิมแต่ status/production_enabled เป็นฉบับใช้งานจริง
+        material = self.model_dump(mode="json", exclude={"approval"})
+        material.update(status="approved", production_enabled=True)
+        return self._digest(material)
+
+    @model_validator(mode="after")
+    def valid_approval(self, info: ValidationInfo):
+        if self.status == "approved":
+            if not self.production_enabled or not isinstance(self.approval, Approval):
+                raise ValueError("Approved configuration needs a complete owner approval")
+            if not hmac.compare_digest(self.approval.content_sha256.encode("utf-8"), self.approval_digest().encode("ascii")):
+                raise ValueError("Configuration changed since approval")
+            return self
+        if self.production_enabled or not isinstance(self.approval, PendingApproval):
+            raise ValueError("Draft configuration cannot claim approval or production use")
+        # loader ที่รับค่าจาก Settings ส่ง allow_draft มาเอง ส่วน runtime ที่โหลดก่อน Settings ใช้ env
+        context = info.context if isinstance(info.context, dict) else {}
+        allowed = context["allow_draft"] if "allow_draft" in context else drafts_allowed()
+        if not allowed:
+            raise ValueError("Draft configuration requires owner approval")
         return self
 
 
@@ -87,7 +144,7 @@ class InterpretationPolicy(ApprovedDocument):
 class FlowBudget(Strict):
     target_seconds: float = Field(gt=0)
     hard_deadline_seconds: float = Field(gt=0)
-    logical_calls: int = Field(ge=1, le=5)
+    logical_calls: int = Field(ge=1, le=6)
 
     @model_validator(mode="after")
     def deadlines(self):
@@ -104,8 +161,13 @@ class QuotaPolicy(Strict):
     tokens_per_window: int = Field(gt=0)
     window_seconds: float = Field(gt=0)
     requests_per_day: int = Field(gt=0)
-    tokens_per_day: int = Field(gt=0)
+    # None = ผู้ให้บริการไม่จำกัด token รายวัน จึงไม่นับเพดานรายวันในเครื่อง
+    tokens_per_day: int | None = Field(gt=0)
     day_seconds: float = Field(gt=0)
+
+    @property
+    def daily_token_limit(self) -> float:
+        return math.inf if self.tokens_per_day is None else self.tokens_per_day
 
 
 class ProviderProfile(Strict):
@@ -182,6 +244,8 @@ class QuotaLedgerPolicy(Strict):
 class StageRoute(Strict):
     profiles: tuple[str, ...] = Field(min_length=1)
     p95_seconds: dict[str, float] = Field(default_factory=dict)
+    # None = ใช้ reasoning_effort ของ provider profile
+    reasoning_effort: Literal["none", "low", "medium", "high"] | None = None
 
     @model_validator(mode="after")
     def valid_timings(self):
@@ -194,6 +258,7 @@ class StageRoute(Strict):
 
 class StageRouting(Strict):
     planning: StageRoute
+    shortlist: StageRoute
     evidence: StageRoute
     review: StageRoute
     repair: StageRoute
@@ -203,7 +268,30 @@ class StageRouting(Strict):
     initial_review_reserve_tokens: int = Field(gt=0)
 
 
-class RuntimeDocument(ApprovedDocument):
+class RetrievePolicy(Strict):
+    max_candidates: int = Field(gt=0)
+    description_characters: int = Field(gt=0)
+
+
+class SearchPolicy(Strict):
+    depth: Literal["basic", "advanced"]
+    max_results: int = Field(gt=0, le=20)
+    cache_ttl_seconds: float = Field(gt=0)
+    preferred_domains: tuple[str, ...]
+
+
+class ModelPrice(Strict):
+    # USD ต่อหนึ่งล้าน token; null = ยังไม่กรอกจากหน้าราคา Groq ตัวรันประเมินจริงจะไม่ประมาณและไม่รัน
+    input: float | None = Field(ge=0)
+    output: float | None = Field(ge=0)
+
+
+class EvaluationPolicy(Strict):
+    # ใช้เฉพาะ evaluation/run_eval.py ไม่มีผลต่อ production และไม่ใช่เพดานค่าใช้จ่ายของบัญชี
+    price_per_million_tokens: dict[str, ModelPrice]
+
+
+class RuntimeDocument(DraftableDocument):
     knowledge_path: str = Field(min_length=1)
     interpretation_policy_path: str = Field(min_length=1)
     settings_precedence: Literal["explicit_environment_then_dotenv_then_json"]
@@ -221,6 +309,12 @@ class RuntimeDocument(ApprovedDocument):
     stream: StreamPolicy
     quota_ledger: QuotaLedgerPolicy
     stages: StageRouting
+    # monolith = pipeline เดิม; skills เปิดเมื่อ skill pipeline พร้อมและผ่านการอนุมัติ
+    pipeline: Literal["monolith", "skills"]
+    retrieve: RetrievePolicy
+    search: SearchPolicy
+    # ไม่บังคับ เพื่อให้ runtime ที่อนุมัติไว้ก่อนมีส่วนนี้ยังโหลดได้
+    evaluation: EvaluationPolicy | None = None
 
     @model_validator(mode="after")
     def consistent_providers(self):
@@ -237,7 +331,8 @@ class RuntimeDocument(ApprovedDocument):
         if self.http.max_keepalive_connections > self.http.max_connections:
             raise ValueError("Keepalive connections exceed pool")
         enabled = {p.id for p in self.providers if p.enabled}
-        for route in (self.stages.planning, self.stages.evidence, self.stages.review, self.stages.repair):
+        for route in (self.stages.planning, self.stages.shortlist, self.stages.evidence, self.stages.review,
+                      self.stages.repair):
             if not set(route.profiles) <= {p.id for p in self.providers}:
                 raise ValueError("Stage route refers to unknown provider profile")
         if self.model_order_status == "measured_development" and not self.stages.measurement_artifact:

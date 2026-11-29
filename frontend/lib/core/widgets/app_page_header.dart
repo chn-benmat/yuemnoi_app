@@ -59,17 +59,21 @@ class AppPageHeader extends StatelessWidget {
     required this.child,
     this.padding = EdgeInsets.zero,
     this.bottomSafeArea = false,
+    this.backgroundColor = AppColors.primaryColor,
+    this.systemOverlayStyle = AppTheme.pageHeaderOverlayStyle,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final bool bottomSafeArea;
+  final Color backgroundColor;
+  final SystemUiOverlayStyle systemOverlayStyle;
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: AppTheme.pageHeaderOverlayStyle,
+    value: systemOverlayStyle,
     child: ColoredBox(
-      color: AppColors.primaryColor,
+      color: backgroundColor,
       child: SafeArea(
         bottom: bottomSafeArea,
         child: Padding(padding: padding, child: child),

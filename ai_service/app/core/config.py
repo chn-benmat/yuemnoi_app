@@ -82,6 +82,12 @@ class Settings(BaseSettings):
             return stripped if stripped else None
         return value
 
+    # persona และคำสั่ง skill ของ skill pipeline (ต้องผ่าน approval/digest เหมือนเอกสารอื่น)
+    PERSONA_PATH: Path = Path(__file__).resolve().parents[2] / "knowledge/persona.json"
+    SKILLS_DIR: Path = Path(__file__).resolve().parents[2] / "knowledge/skills"
+    # ไม่มี field สำหรับ AI_ALLOW_DRAFT_DOCUMENTS โดยตั้งใจ: ให้ drafts_allowed() ใน runtime/schema.py
+    # (process env เท่านั้น) เป็นแหล่งเดียว ค่าใน .env จึงเปิด draft ไม่ได้
+
     # Groq model profiles support generation, independent review and failover.
     GROQ_PRIMARY_MODEL: str
     GROQ_FALLBACK_MODEL_1: str

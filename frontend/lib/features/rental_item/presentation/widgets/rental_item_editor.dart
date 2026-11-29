@@ -1,7 +1,6 @@
 import 'package:frontend/core/widgets/app_popup.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/constants/colors.dart';
@@ -10,6 +9,8 @@ import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/services/app_permission_service.dart';
 import '../../../../core/theme/app_form_field_styles.dart';
 import '../../../../core/utils/app_image_compressor.dart';
+import '../../../../core/utils/baht_input_formatter.dart';
+import '../../../../core/utils/baht_format.dart';
 import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/pickup_location_field.dart';
 import '../../domain/entities/rental_item.dart';
@@ -43,14 +44,6 @@ class RentalItemEditor extends StatefulWidget {
 }
 
 class _RentalItemEditorState extends State<RentalItemEditor> {
-  static final _priceInputFormatters = [
-    FilteringTextInputFormatter.digitsOnly,
-    TextInputFormatter.withFunction(
-      (oldValue, newValue) =>
-          newValue.text.startsWith('0') ? oldValue : newValue,
-    ),
-  ];
-
   final _formKey = GlobalKey<FormState>();
   final _imageKey = GlobalKey();
   final _pickupKey = GlobalKey();
@@ -86,10 +79,11 @@ class _RentalItemEditorState extends State<RentalItemEditor> {
     final initial = widget.initialValue;
     return _name.text != initial.name ||
         _description.text != initial.description ||
-        _hourlyPrice.text != initial.hourlyPrice ||
-        _dailyPrice.text != initial.dailyPrice ||
-        _damageFee.text != initial.damageFee ||
-        _lateReturnFee.text != initial.lateReturnFee ||
+        BahtInputFormatter.digits(_hourlyPrice.text) != initial.hourlyPrice ||
+        BahtInputFormatter.digits(_dailyPrice.text) != initial.dailyPrice ||
+        BahtInputFormatter.digits(_damageFee.text) != initial.damageFee ||
+        BahtInputFormatter.digits(_lateReturnFee.text) !=
+            initial.lateReturnFee ||
         _damageTerms.text != initial.damageTerms ||
         _category != initial.category ||
         _pickup != initial.pickupLocation ||
@@ -100,10 +94,10 @@ class _RentalItemEditorState extends State<RentalItemEditor> {
     name: _name.text.trim(),
     category: _category,
     description: _description.text.trim(),
-    hourlyPrice: _hourlyPrice.text.trim(),
-    dailyPrice: _dailyPrice.text.trim(),
-    damageFee: _damageFee.text.trim(),
-    lateReturnFee: _lateReturnFee.text.trim(),
+    hourlyPrice: BahtInputFormatter.digits(_hourlyPrice.text.trim()),
+    dailyPrice: BahtInputFormatter.digits(_dailyPrice.text.trim()),
+    damageFee: BahtInputFormatter.digits(_damageFee.text.trim()),
+    lateReturnFee: BahtInputFormatter.digits(_lateReturnFee.text.trim()),
     damageTerms: _damageTerms.text.trim(),
     photos: List.unmodifiable(_photos),
     pickupLocation: _pickup,
@@ -115,10 +109,18 @@ class _RentalItemEditorState extends State<RentalItemEditor> {
     final initial = widget.initialValue;
     _name = TextEditingController(text: initial.name);
     _description = TextEditingController(text: initial.description);
-    _hourlyPrice = TextEditingController(text: initial.hourlyPrice);
-    _dailyPrice = TextEditingController(text: initial.dailyPrice);
-    _damageFee = TextEditingController(text: initial.damageFee);
-    _lateReturnFee = TextEditingController(text: initial.lateReturnFee);
+    _hourlyPrice = TextEditingController(
+      text: groupBahtDigits(initial.hourlyPrice),
+    );
+    _dailyPrice = TextEditingController(
+      text: groupBahtDigits(initial.dailyPrice),
+    );
+    _damageFee = TextEditingController(
+      text: groupBahtDigits(initial.damageFee),
+    );
+    _lateReturnFee = TextEditingController(
+      text: groupBahtDigits(initial.lateReturnFee),
+    );
     _damageTerms = TextEditingController(text: initial.damageTerms);
     _photos = [...initial.photos];
     _category = initial.category;
@@ -451,7 +453,7 @@ class _RentalItemEditorState extends State<RentalItemEditor> {
         style: AppFormFieldStyles.textStyle,
         keyboardType: TextInputType.number,
         textInputAction: action,
-        inputFormatters: _priceInputFormatters,
+        inputFormatters: const [BahtInputFormatter(allowLeadingZero: false)],
         onChanged: (_) {
           setState(() {});
           onChanged?.call();
@@ -480,7 +482,7 @@ class _RentalItemEditorState extends State<RentalItemEditor> {
                 ? 'ระบุราคาอย่างน้อย 1 แบบ'
                 : null;
           }
-          final price = int.tryParse(text);
+          final price = int.tryParse(BahtInputFormatter.digits(text));
           return price == null || price <= 0 || price > 2147483647
               ? 'ยอดเงินไม่ถูกต้อง'
               : null;

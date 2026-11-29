@@ -1,0 +1,25 @@
+{
+  "id": "slang-06",
+  "message": "ตัวที่สามเอาไปใช้ริมสระได้ป่าวว โดนน้ำนิดหน่อยจะพังมั้ย",
+  "history": [
+    {
+      "role": "user",
+      "content": "หาลำโพงไปปาร์ตี้ที่บ้านหน่อย"
+    },
+    {
+      "role": "assistant",
+      "content": "เจอลำโพงในคลัง 3 ตัว ตัวแรกเล็กพกง่าย ตัวที่สองเสียงใหญ่เหมาะห้องกว้าง ตัวที่สามมีคำอธิบายว่าใช้กลางแจ้งได้"
+    }
+  ],
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "equipment_inspect"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[ภาษาพูด/สะกดผิด] ถามรายละเอียดของตัวที่สามจากคำตอบก่อนหน้า ตอบจากคำอธิบายสินค้าเท่านั้น ถ้าไม่ระบุการกันน้ำต้องบอกว่าไม่มีข้อมูล (รอบ live อาจต้องใส่ referenced_item_ids จริง)"
+}

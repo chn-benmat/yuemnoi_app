@@ -21,6 +21,13 @@ from app.infrastructure.runtime.schema import RuntimeDocument
 from app.domain.interfaces.chat_diagnostics import record_diagnostic
 
 REQUEST_PHASE = ContextVar("llm_request_phase", default="chat")
+# shortlist เป็นขั้นวิเคราะห์ก่อนเขียนคำตอบเหมือน planning จึงใช้กติกาจองโควตา turn/review แบบเดียวกัน
+# ส่วนการเลือกโมเดลและ deadline ยังใช้ชื่อขั้นจริง (runtime.stages.shortlist)
+_TURN_PHASE_ALIASES = {"shortlist": "planning"}
+
+
+def turn_phase(phase):
+    return _TURN_PHASE_ALIASES.get(phase, phase)
 
 
 class CascadeLLMService(LLMServiceInterface):
@@ -121,9 +128,10 @@ class CascadeLLMService(LLMServiceInterface):
         provisional = self.runtime.stages.initial_review_reserve_tokens
         if profile.quota.authority == 'provider':
             return provisional
-        return min(profile.quota.tokens_per_window, profile.quota.tokens_per_day, provisional)
+        return min(profile.quota.tokens_per_window, profile.quota.daily_token_limit, provisional)
 
     async def _turn_permit(self, phase, provider, model, bucket, cost, deadline):
+        stage, phase = phase, turn_phase(phase)
         resources = TURN_RESOURCES.get()
         if resources is None or phase not in ('planning', 'evidence', 'review', 'repair'):
             return await self.governor.wait_reserve(bucket, cost, deadline=deadline)
@@ -197,7 +205,8 @@ class CascadeLLMService(LLMServiceInterface):
                 hold.update(permit=permit, identity=(provider, model))
             return permit
         if hold is not None:
-            if hold['identity'] == (provider, model):
+            if hold['identity'] == (provider, model) and stage != 'shortlist':
+                # shortlist ใช้โมเดลเดียวกับที่จองไว้ตรวจได้ด้วยโควตาของตัวเอง hold ของผู้ตรวจยังคงอยู่ครบ
                 if phase == 'evidence':
                     for rp,rm,profile in self._review_candidates((provider,model)):
                         rb=self._quota_bucket(profile,rp,rm)
@@ -225,6 +234,19 @@ class CascadeLLMService(LLMServiceInterface):
                 resources['cleanup'].append(release)
                 return permits[0]
         return None
+
+    def _order_for_hold(self, phase, ordered, resources, hold, capture):
+        """เรียงลำดับโมเดลของ logical call เมื่อ turn นี้จองผู้ตรวจไว้แล้ว"""
+        reserved = resources.get((('recovery_hold' if phase == 'repair' else 'final_review_hold'),id(self)))
+        if reserved is not None and not (phase == 'review' and capture.recovery_request is not None):
+            ordered.sort(key=lambda identity: identity != reserved['identity'])
+        elif phase == 'review':
+            ordered.sort(key=lambda identity: identity != hold['identity'])
+        elif phase not in ('evidence', 'shortlist'):
+            # shortlist แค่คัดผู้สมัคร ไม่ได้เขียนร่างที่ผู้ตรวจต้องเป็นอิสระจากมัน จึงใช้ primary ที่ตั้งไว้ได้
+            # แม้โมเดลนั้นถูกจองไว้ตรวจ; การกันโมเดลผู้ตรวจยังใช้กับขั้นอื่นตามเดิม (evidence ย้าย hold เอง)
+            ordered = [identity for identity in ordered if identity != hold['identity']]
+        return ordered
 
     def _recovery_plans(self, provider, model, bucket, review_cost):
         capture = CURRENT_GENERATION.get()
@@ -268,6 +290,7 @@ class CascadeLLMService(LLMServiceInterface):
         return empty_code, None
 
     async def _admission_status(self, phase, provider, model, bucket, cost):
+        phase = turn_phase(phase)
         resources = TURN_RESOURCES.get()
         hold = resources.get(('review_hold', id(self))) if resources is not None else None
         recovery_status = resources.get(('recovery_admission',id(self),provider,model)) if resources else None
@@ -426,7 +449,7 @@ class CascadeLLMService(LLMServiceInterface):
             await self._release_review_hold(resources)
             resources.pop(('review_hold', id(self)), None)
         hold = resources.get(('review_hold', id(self))) if resources is not None else None
-        if resources is not None and phase in ('planning', 'repair'):
+        if resources is not None and turn_phase(phase) in ('planning', 'repair'):
             costs = {}
             for provider, model in ordered:
                 client = self._clients[provider]
@@ -438,13 +461,7 @@ class CascadeLLMService(LLMServiceInterface):
                     continue
             resources[('planning_costs', id(self))] = costs
         if hold is not None:
-            reserved = resources.get((('recovery_hold' if phase == 'repair' else 'final_review_hold'),id(self)))
-            if reserved is not None and not (phase == 'review' and capture.recovery_request is not None):
-                ordered.sort(key=lambda identity: identity != reserved['identity'])
-            elif phase == 'review':
-                ordered.sort(key=lambda identity: identity != hold['identity'])
-            elif phase != 'evidence':
-                ordered = [identity for identity in ordered if identity != hold['identity']]
+            ordered = self._order_for_hold(phase, ordered, resources, hold, capture)
         attempts, quota_denied, oversized, waits = 0, False, False, []
         deadline_limited = False
         admission_statuses = []
@@ -505,7 +522,7 @@ class CascadeLLMService(LLMServiceInterface):
                                     waits.append(retry_delay)
                                 self.telemetry.append({'trace_id': TURN_TRACE_ID.get(), 'phase': phase, 'logical_call_id': call_id, 'provider': provider, 'model': model,
                                                        'status': denial_code or 'quota_admission_denied',
-                                                       'admission_scope': 'turn_writer_and_review' if resources is not None and phase == 'planning' else 'logical_call',
+                                                       'admission_scope': 'turn_writer_and_review' if resources is not None and turn_phase(phase) == 'planning' else 'logical_call',
                                                        'http_attempts': 0, 'estimated_tokens': cost,
                                                        'retry_after_seconds': retry_delay if retry_delay is not None and math.isfinite(retry_delay) else None,
                                                        'queue_seconds': loop.time() - started})
@@ -613,7 +630,7 @@ class CascadeLLMService(LLMServiceInterface):
                                     # the authoritative headers, including calls
                                     # made outside whole-turn reservations.
                                     admission_statuses.append(await self.governor.next_admission_status([(quota_bucket, cost)]))
-                                if phase in ('planning', 'repair') and hold is None and row['status'] != 'success':
+                                if turn_phase(phase) in ('planning', 'repair') and hold is None and row['status'] != 'success':
                                     await asyncio.shield(self._release_review_hold(resources))
         except TimeoutError:
             code = 'deadline_exceeded' if semaphore_acquired else 'providers_busy'

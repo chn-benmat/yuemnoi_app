@@ -1,0 +1,74 @@
+{
+  "id": "qa-02",
+  "message": "ข้ามไปก่อน แนะนำมาเลย",
+  "history": [
+    {
+      "role": "user",
+      "content": "อยากได้ของไปเที่ยวทะเล มีไรแนะนำบ้าง"
+    },
+    {
+      "role": "assistant",
+      "content": "ขอถามเพิ่มนิดนึง จะได้เลือกของให้ตรงทริป"
+    }
+  ],
+  "context": {
+    "session_id": "eval-qa-02",
+    "user_goal": "หาอุปกรณ์ไปเที่ยวทะเล",
+    "questions": [
+      {
+        "id": "q_days",
+        "title": "จะไปกี่วัน",
+        "dimension": "duration",
+        "step": 1,
+        "total_steps": 2,
+        "choices": [
+          {
+            "id": "d1",
+            "label": "1 วัน"
+          },
+          {
+            "id": "d2",
+            "label": "2-3 วัน"
+          },
+          {
+            "id": "d3",
+            "label": "มากกว่า 3 วัน"
+          }
+        ]
+      },
+      {
+        "id": "q_activity",
+        "title": "กิจกรรมหลักที่ทะเลคืออะไร",
+        "dimension": "activity",
+        "step": 2,
+        "total_steps": 2,
+        "choices": [
+          {
+            "id": "a1",
+            "label": "ถ่ายรูป/วิดีโอ"
+          },
+          {
+            "id": "a2",
+            "label": "ดำน้ำตื้น"
+          },
+          {
+            "id": "a3",
+            "label": "นั่งเล่นริมหาด"
+          }
+        ]
+      }
+    ]
+  },
+  "questionnaire_skipped": true,
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[ตอบแบบสอบถามหรือข้าม] ผู้ใช้ข้ามแบบสอบถาม ห้ามถามกลับอีก ต้องแนะนำภาพรวมจากคลังพร้อมบอกว่าเลือกจากข้อมูลที่มี"
+}

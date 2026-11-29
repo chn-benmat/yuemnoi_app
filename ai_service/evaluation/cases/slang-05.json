@@ -1,0 +1,25 @@
+{
+  "id": "slang-05",
+  "message": "อันแรกกับอันที่สองต่างกันไงอะ",
+  "history": [
+    {
+      "role": "user",
+      "content": "หาลำโพงไปปาร์ตี้ที่บ้านหน่อย"
+    },
+    {
+      "role": "assistant",
+      "content": "เจอลำโพงในคลัง 3 ตัว ตัวแรกเล็กพกง่าย ตัวที่สองเสียงใหญ่เหมาะห้องกว้าง ตัวที่สามมีคำอธิบายว่าใช้กลางแจ้งได้"
+    }
+  ],
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "equipment_compare"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[ภาษาพูด/สะกดผิด] อ้าง 'อันแรก/อันที่สอง' จากคำตอบก่อนหน้า ต้องเทียบสองตัวนั้นจากคำอธิบายสินค้าจริง ไม่ใช่เริ่มค้นใหม่ (รอบ live อาจต้องใส่ referenced_item_ids จริง)"
+}

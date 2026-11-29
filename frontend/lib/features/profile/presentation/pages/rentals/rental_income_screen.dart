@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/constants/colors.dart';
 import '../../../../../core/theme/app_text_styles.dart';
+import '../../../../../core/utils/baht_format.dart';
 import '../../../data/repositories/rental_management_repository_impl.dart';
 import '../../../domain/entities/rental_income.dart';
 import '../../../domain/usecases/get_rental_income_usecase.dart';
@@ -122,7 +123,7 @@ class _RentalIncomeScreenState extends State<RentalIncomeScreen> {
                   Text(
                     isLoading
                         ? '฿ –'
-                        : '฿ ${(summary.totalSatang / 100).toStringAsFixed(2)}',
+                        : '฿ ${formatBaht(summary.totalSatang / 100, decimalDigits: 2)}',
                     style: const TextStyle(
                       fontFamily: AppTextStyles.fontFamily,
                       fontSize: 36,

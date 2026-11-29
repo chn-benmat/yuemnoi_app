@@ -204,7 +204,7 @@ void main() {
     expect(find.text('ไปชำระเงิน'), findsNothing);
     expect(find.text('2. ชำระเงิน'), findsNothing);
     expect(find.text('ตรวจรับอุปกรณ์'), findsOneWidget);
-    expect(find.textContaining('ชำระเงินสดจำนวน ฿1500'), findsOneWidget);
+    expect(find.textContaining('ชำระเงินสดจำนวน ฿1,500'), findsOneWidget);
     await tester.tap(find.text('ตรวจสอบเรียบร้อย'));
     await tester.pumpAndSettle();
 
@@ -212,7 +212,7 @@ void main() {
     expect(opened, isEmpty);
     expect(payButton, findsNothing);
     expect(find.text('ยอดชำระสุทธิ'), findsNothing);
-    expect(find.textContaining('ชำระเงินสดจำนวน ฿1500'), findsOneWidget);
+    expect(find.textContaining('ชำระเงินสดจำนวน ฿1,500'), findsOneWidget);
     expect(
       find.text('รอผู้ปล่อยเช่ายืนยันว่าได้รับเงินเพื่อเริ่มการเช่า'),
       findsOneWidget,

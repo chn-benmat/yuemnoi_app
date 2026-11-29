@@ -1,5 +1,6 @@
 import 'dart:convert';
-import 'package:intl/intl.dart';
+
+import '../../../../core/utils/baht_format.dart';
 
 /// ข้อมูลข้อความแสดงความสนใจเช่าอุปกรณ์
 class ItemInquiryData {
@@ -50,11 +51,10 @@ class ItemInquiryData {
   /// แสดงราคาที่จัดรูปแบบแล้ว
   String get displayPrice {
     if (priceFormatted != null && priceFormatted!.isNotEmpty) {
-      return priceFormatted!;
+      return formatBahtLabel(priceFormatted!);
     }
-    if (price != null) {
-      final formatter = NumberFormat('#,##0.##');
-      final formatted = '${formatter.format(price)} บาท';
+    if (price case final amount?) {
+      final formatted = '${formatBaht(amount)} บาท';
       if (unitLabel != null && unitLabel!.isNotEmpty) {
         return '$formatted / $unitLabel';
       }

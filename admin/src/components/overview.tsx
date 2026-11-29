@@ -12,7 +12,7 @@ import {
   Info,
 } from "lucide-react";
 import type { Overview as Summary, Row } from "@/lib/catalog";
-import { date, display } from "@/lib/catalog";
+import { date, display, formatPrice } from "@/lib/catalog";
 import { Badge, DataTable, Empty } from "./primitives";
 export function BookingChart({ rows = [] }: { rows?: Row[] }) {
   const max = Math.max(1, ...rows.map((r) => Number(r.bookings) || 0));
@@ -173,7 +173,7 @@ export default function Overview({
               key: "total_price",
               label: "มูลค่าการจอง",
               render: (r) => (
-                <>฿{Number(r.total_price ?? 0).toLocaleString("th-TH")}</>
+                <>฿{formatPrice(r.total_price ?? 0)}</>
               ),
             },
             {
@@ -191,7 +191,7 @@ export default function Overview({
       <section className="panel">
         <div className="panel-heading">
           <h2>มูลค่าการจองในช่วงเวลา</h2>
-          <strong>฿{display(data?.booking_value)}</strong>
+          <strong>฿{formatPrice(data?.booking_value)}</strong>
         </div>
         <p className="footnote">ยังไม่มีข้อมูลยอดรับชำระเงินจริง</p>
       </section>

@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../../core/constants/colors.dart';
 import '../../../../../core/network/api_client.dart';
 import '../../../../../core/theme/app_text_styles.dart';
+import '../../../../../core/utils/baht_format.dart';
 import '../../../data/datasources/promptpay_app_launcher.dart';
 import '../../../data/datasources/rental_handover_payment_watcher.dart';
 import '../../../data/repositories/rental_management_repository_impl.dart';
@@ -148,6 +149,7 @@ class RentalPickupPaymentModal extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useRootNavigator: true,
+      useSafeArea: initialIsOwner,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -216,7 +218,7 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
   String get _paymentAmountLabel {
     final satang = _handoverPayment?.totalSatang;
     final amount = satang == null ? widget.totalPrice : satang / 100;
-    return '฿${amount.toStringAsFixed(amount % 1 == 0 ? 0 : 2)}';
+    return '฿${formatBaht(amount, decimalDigits: amount % 1 == 0 ? 0 : 2)}';
   }
 
   String get _storageKey {
@@ -330,21 +332,11 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('ยืนยันการรับเงิน'),
-        content: Text(
-          'คุณได้รับเงินครบ $_paymentAmountLabel แล้วใช่ไหม? เมื่อยืนยัน ระบบจะเริ่มการเช่า',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('ยกเลิก'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('ยืนยัน'),
-          ),
-        ],
+      builder: (_) => _PaymentReceiptDialog(
+        itemTitle: widget.itemTitle,
+        amount: _paymentAmountLabel,
+        isPromptPay: _isPromptPay,
+        paymentConfirmed: _handoverPayment?.paymentConfirmed == true,
       ),
     );
     if (!mounted) return;
@@ -613,21 +605,21 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
                   ),
                 ),
 
-                // หัวแถว: ชื่อหัวข้อ
-                Text(
-                  _isOwner
-                      ? 'ยืนยันการรับชำระเงิน'
-                      : showRenterPaymentSteps
-                      ? 'ตรวจรับ & ชำระเงิน'
-                      : 'ตรวจรับอุปกรณ์',
-                  style: const TextStyle(
-                    fontFamily: AppTextStyles.fontFamily,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                    color: Color(0xFF0F172A),
+                if (_isOwner)
+                  _buildOwnerHeader()
+                else
+                  Text(
+                    showRenterPaymentSteps
+                        ? 'ตรวจรับ & ชำระเงิน'
+                        : 'ตรวจรับอุปกรณ์',
+                    style: const TextStyle(
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
+                      color: Color(0xFF0F172A),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 10),
 
                 // การ์ดแสดงชื่ออุปกรณ์ที่ตรวจรับ
@@ -658,7 +650,7 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
                             fontWeight: FontWeight.w600,
                             color: Color(0xFF0F172A),
                           ),
-                          maxLines: 1,
+                          maxLines: _isOwner ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -687,6 +679,45 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildOwnerHeader() {
+    return Row(
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0xFFF3E8FF),
+            borderRadius: BorderRadius.all(Radius.circular(14)),
+          ),
+          child: SizedBox.square(
+            dimension: 44,
+            child: Icon(
+              Icons.receipt_long_outlined,
+              color: AppColors.primaryColor,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        const Expanded(
+          child: Text(
+            'รับชำระค่าเช่า',
+            style: TextStyle(
+              fontFamily: AppTextStyles.fontFamily,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF241936),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'ปิดหน้ารับชำระเงิน',
+          onPressed: _isConfirmingPayment || _isSavingPromptPayAccount
+              ? null
+              : () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.close_rounded),
+        ),
+      ],
     );
   }
 
@@ -876,15 +907,16 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
   Widget _buildStepPayment() {
     final isPromptPay = _isPromptPay;
     final amount = _paymentAmountLabel;
+    final amountColor = _isOwner ? const Color(0xFF241936) : Colors.white;
+    final labelColor = _isOwner ? const Color(0xFF554A65) : Colors.white70;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // กล่องยอดเงิน - Solid Brand Purple with Clean Swiss Typography (No loud rainbow gradient)
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppColors.primaryColor,
+            color: _isOwner ? const Color(0xFFF7F1FE) : AppColors.primaryColor,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
@@ -894,11 +926,11 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'ยอดชำระสุทธิ',
+                    Text(
+                      _isOwner ? 'ยอดค่าเช่า' : 'ยอดชำระสุทธิ',
                       style: TextStyle(
                         fontFamily: AppTextStyles.fontFamily,
-                        color: Colors.white70,
+                        color: labelColor,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
@@ -908,12 +940,12 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         amount,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTextStyles.fontFamily,
                           fontSize: 26,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.5,
-                          color: Colors.white,
+                          color: amountColor,
                         ),
                       ),
                     ),
@@ -927,14 +959,16 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
+                  color: _isOwner
+                      ? const Color(0xFFEADBF9)
+                      : Colors.white.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  isPromptPay ? 'พร้อมเพย์' : 'ชำระเงินสด',
-                  style: const TextStyle(
+                  isPromptPay ? 'พร้อมเพย์' : 'เงินสด',
+                  style: TextStyle(
                     fontFamily: AppTextStyles.fontFamily,
-                    color: Colors.white,
+                    color: amountColor,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -948,7 +982,6 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
         if (isPromptPay && _isOwner)
           _buildOwnerPromptPay()
         else if (!isPromptPay)
-          // กรณีเงินสด - Clean Swiss Neutral Card (No neon green pastel slop)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
@@ -956,22 +989,23 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-            child: Column(
+            child: Row(
               children: [
                 const Icon(
                   Icons.payments_outlined,
-                  color: Color(0xFF0F172A),
-                  size: 28,
+                  color: Color(0xFF554A65),
+                  size: 22,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'กรุณารับเงินสดจำนวน $amount จากผู้เช่าและนับให้ถูกต้อง',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontFamily: AppTextStyles.fontFamily,
-                    fontSize: 13,
-                    color: Color(0xFF0F172A),
-                    fontWeight: FontWeight.w600,
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'รับเงินสดจากผู้เช่า แล้วนับให้ครบตามยอดค่าเช่า',
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: 14,
+                      color: Color(0xFF241936),
+                      height: 1.45,
+                    ),
                   ),
                 ),
               ],
@@ -1006,7 +1040,7 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
             icon: Icons.verified_rounded,
             label: _isConfirmingPayment
                 ? 'กำลังยืนยันการรับเงิน...'
-                : 'ยืนยันว่าได้รับเงินครบถ้วนแล้ว [$amount]',
+                : 'ยืนยันรับเงิน',
           ),
         ],
         if (_canOpenPaymentApp) ...[
@@ -1054,27 +1088,25 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
     required IconData icon,
     required String label,
   }) {
-    return SizedBox(
-      height: 48,
-      child: ElevatedButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 18),
-        label: Text(
-          label,
-          style: const TextStyle(
-            fontFamily: AppTextStyles.fontFamily,
-            fontWeight: FontWeight.w700,
-            fontSize: 13.5,
-          ),
+    return ElevatedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 18),
+      label: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontFamily: AppTextStyles.fontFamily,
+          fontWeight: FontWeight.w700,
+          fontSize: 13.5,
         ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primaryColor,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.primaryColor,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
@@ -1203,6 +1235,141 @@ class _RentalPickupPaymentModalState extends State<RentalPickupPaymentModal> {
     _refreshHandoverPayment(
       promptPayPhone: _usePromptPayNationalId ? null : identifier,
       promptPayNationalId: _usePromptPayNationalId ? identifier : null,
+    );
+  }
+}
+
+class _PaymentReceiptDialog extends StatelessWidget {
+  const _PaymentReceiptDialog({
+    required this.itemTitle,
+    required this.amount,
+    required this.isPromptPay,
+    required this.paymentConfirmed,
+  });
+
+  final String itemTitle;
+  final String amount;
+  final bool isPromptPay;
+  final bool paymentConfirmed;
+
+  @override
+  Widget build(BuildContext context) {
+    const headingColor = Color(0xFF241936);
+    const bodyStyle = TextStyle(
+      fontFamily: AppTextStyles.fontFamily,
+      fontSize: 14,
+      color: Color(0xFF554A65),
+      height: 1.5,
+    );
+    const actionTextStyle = TextStyle(
+      fontFamily: AppTextStyles.fontFamily,
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+    );
+    final instruction = paymentConfirmed
+        ? 'บันทึกการรับเงินแล้ว ยืนยันเพื่อเริ่มการเช่า'
+        : isPromptPay
+        ? 'ตรวจสอบยอดเงินเข้าในแอปธนาคารก่อนยืนยัน'
+        : 'นับเงินสดจากผู้เช่าให้ครบก่อนยืนยัน';
+
+    return AlertDialog(
+      scrollable: true,
+      constraints: const BoxConstraints(maxWidth: 380),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(24)),
+      ),
+      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+      title: Text(
+        'ยืนยันการรับเงิน',
+        style: AppTextStyles.headingLarge.copyWith(
+          color: headingColor,
+          fontSize: 22,
+        ),
+      ),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7F1FE),
+              border: Border.all(color: const Color(0xFFEADBF9)),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  itemTitle,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: bodyStyle.copyWith(
+                    color: headingColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(isPromptPay ? 'พร้อมเพย์' : 'เงินสด', style: bodyStyle),
+                Text(
+                  amount,
+                  style: AppTextStyles.headingLarge.copyWith(
+                    fontSize: 28,
+                    color: AppColors.primaryColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(instruction, style: bodyStyle),
+        ],
+      ),
+      actions: [
+        SizedBox(
+          width: double.infinity,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primaryColor,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  textStyle: actionTextStyle,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                  ),
+                ),
+                child: const Text(
+                  'ยืนยันและเริ่มการเช่า',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF554A65),
+                  minimumSize: const Size(0, 48),
+                  textStyle: actionTextStyle,
+                ),
+                child: const Text('กลับไปตรวจยอด', textAlign: TextAlign.center),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

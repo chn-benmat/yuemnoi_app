@@ -29,6 +29,7 @@ import '../../../chat/domain/entities/item_inquiry_data.dart';
 import '../../../../core/utils/phone_formatter.dart';
 import '../../../../core/services/favorite_service.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/media_gallery_style.dart';
 import '../../../profile/presentation/pages/profile/user_profile_view_screen.dart';
 import '../../data/datasources/item_complaint_remote_data_source.dart';
 import '../../domain/entities/item_detail.dart';
@@ -486,10 +487,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           );
         }
         return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: const SystemUiOverlayStyle(
-            systemNavigationBarColor: _DetailStyle.surface,
-            systemNavigationBarIconBrightness: Brightness.dark,
-          ),
+          value: MediaGalleryStyle.lightSystemUi,
           child: Scaffold(
             backgroundColor: _DetailStyle.surface,
             bottomNavigationBar: item == null
@@ -802,6 +800,8 @@ class _DetailTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppPageHeader(
+      backgroundColor: _DetailStyle.surface,
+      systemOverlayStyle: MediaGalleryStyle.lightSystemUi,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/network/api_client.dart';
+import 'package:frontend/core/widgets/app_page_header.dart';
+import 'package:frontend/features/profile/presentation/pages/rentals/rental_handover_page.dart';
 import 'package:frontend/features/rental_return/data/datasources/rental_return_remote_data_source.dart';
 import 'package:frontend/features/rental_return/data/repositories/rental_return_repository_impl.dart';
 import 'package:frontend/features/rental_return/presentation/pages/rental_return_page.dart';
@@ -20,6 +23,49 @@ const _returnLocation = {
 void main() {
   setUpAll(() => initializeDateFormatting('th'));
   for (final isLender in [false, true]) {
+    testWidgets(
+      '${isLender ? 'lender' : 'renter'} return route header matches pickup',
+      (tester) async {
+        dotenv.loadFromString(envString: 'LONGDO_MAP_API_KEY=test');
+        addTearDown(dotenv.clean);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 700);
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetPadding);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: RentalHandoverPage(
+              isOwner: isLender,
+              pickupOnly: true,
+              pickupLatitude: 13.7115884,
+              pickupLongitude: 100.4341077,
+            ),
+          ),
+        );
+        final header = find.byType(AppPageHeader);
+        final pickupHeader = tester.getRect(header);
+        final pickupTitleY = tester
+            .getCenter(find.text('เส้นทางนัดรับอุปกรณ์'))
+            .dy;
+
+        await _showReturnPage(
+          tester,
+          isLender: isLender,
+          bookingLocation: _returnLocation,
+        );
+
+        expect(tester.getRect(header), pickupHeader);
+        expect(
+          tester.getCenter(find.text('เส้นทางคืนสินค้า')).dy,
+          pickupTitleY,
+        );
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+    );
+
     testWidgets(
       '${isLender ? 'lender' : 'renter'} sees return details and the appropriate actions',
       (tester) async {

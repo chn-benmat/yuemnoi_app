@@ -52,8 +52,11 @@ void main() {
       find.byKey(const ValueKey('confirm-send-booking-request-button')),
       findsOneWidget,
     );
-    expect(find.text('ชำรุด 125 บาท / ครั้ง'), findsWidgets);
-    expect(find.text('คืนเกินกำหนด 50 บาท / ครั้ง'), findsWidgets);
+    expect(find.text('อุปกรณ์ชำรุด'), findsWidgets);
+    expect(find.text('125 บาท / ครั้ง'), findsWidgets);
+    expect(find.text('คืนเกินกำหนด'), findsWidgets);
+    expect(find.text('50 บาท / ครั้ง'), findsWidgets);
+    expect(find.text('เลนส์แตกร้าว'), findsWidgets);
   });
 
   testWidgets('owner can correct a past queue offer before saving', (

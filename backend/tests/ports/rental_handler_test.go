@@ -56,6 +56,7 @@ func TestFinalRentalConfirmationHTTPContract(t *testing.T) {
 		{"forbidden", "/api/rentals/25/confirm", `{"offer_message_id":"11"}`, "renter-token", domain.ErrRentalForbidden, 403, 1},
 		{"changed offer", "/api/rentals/25/confirm", `{"offer_message_id":"11"}`, "renter-token", domain.ErrInvalidRental, 400, 1},
 		{"cancelled", "/api/rentals/25/confirm", `{"offer_message_id":"11"}`, "renter-token", domain.ErrRentalStatusTransition, 409, 1},
+		{"pickup deadline passed", "/api/rentals/25/confirm", `{"offer_message_id":"11"}`, "renter-token", domain.ErrRentalRequestExpired, 409, 1},
 		{"stale request", "/api/rentals/25/confirm", `{"offer_message_id":"11","request_revision":1}`, "renter-token", domain.ErrRentalRequestChanged, 409, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -80,6 +81,19 @@ func TestFinalRentalConfirmationHTTPContract(t *testing.T) {
 				var result domain.RentalOrder
 				if err := json.NewDecoder(response.Body).Decode(&result); err != nil || result.ID != 25 || result.Status != "confirmed" {
 					t.Fatalf("result=%v err=%v", result, err)
+				}
+			}
+			var wantMessage string
+			switch tc.err {
+			case domain.ErrRentalRequestExpired:
+				wantMessage = "ไม่สามารถยืนยันรายการได้เนื่องจากเลยเวลานัดรับอุปกรณ์"
+			case domain.ErrRentalStatusTransition:
+				wantMessage = "ไม่สามารถยืนยันรายการในสถานะปัจจุบันได้"
+			}
+			if wantMessage != "" {
+				var result map[string]string
+				if err := json.NewDecoder(response.Body).Decode(&result); err != nil || result["error"] != wantMessage {
+					t.Fatalf("result=%v want error=%q decode error=%v", result, wantMessage, err)
 				}
 			}
 		})

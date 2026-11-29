@@ -132,6 +132,9 @@ func (h *RentalHandler) ConfirmRentalOrder(c fiber.Ctx) error {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "กรุณาเลือกชำระด้วยเงินสดหรือ PromptPay"})
 	}
 	rental, err := h.rentalRepository.ConfirmRental(c.Context(), userID, id, strings.TrimSpace(req.OfferMessageID), req.PaymentMethod, req.RequestRevision)
+	if errors.Is(err, domain.ErrRentalRequestExpired) {
+		return c.Status(http.StatusConflict).JSON(fiber.Map{"error": "ไม่สามารถยืนยันรายการได้เนื่องจากเลยเวลานัดรับอุปกรณ์"})
+	}
 	if err != nil {
 		return writeRentalError(c, err)
 	}

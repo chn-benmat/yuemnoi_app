@@ -253,7 +253,7 @@ class QuotaGovernor:
         elif (now < state.cooldown_until or len(recent) >= policy.requests_per_window
                 or len(state.records) >= policy.requests_per_day
                 or sum(r.tokens for r in recent) + tokens > limit
-                or sum(r.tokens for r in state.records) + tokens > policy.tokens_per_day
+                or sum(r.tokens for r in state.records) + tokens > policy.daily_token_limit
                 or state.observed_tokens is not None and state.observed_tokens < tokens
                 or state.observed_requests is not None and state.observed_requests <= 0):
             return None
@@ -324,7 +324,7 @@ class QuotaGovernor:
                 ready = max(ready, state.requests_reset)
             if (deadline is None or ready <= now or ready >= deadline or
                     len(state.records) >= state.policy.requests_per_day or
-                    sum(r.tokens for r in state.records) + tokens > state.policy.tokens_per_day):
+                    sum(r.tokens for r in state.records) + tokens > state.policy.daily_token_limit):
                 return None, None
             changed, delay = None, ready - now
         return changed, delay
@@ -410,12 +410,12 @@ class QuotaGovernor:
         now = self._clock()
         policy = state.policy
         window_limit = min(policy.tokens_per_window, state.token_limit or policy.tokens_per_window)
-        if tokens > min(window_limit, policy.tokens_per_day) or requests > min(policy.requests_per_window, policy.requests_per_day):
+        if tokens > min(window_limit, policy.daily_token_limit) or requests > min(policy.requests_per_window, policy.requests_per_day):
             return math.inf
         ready = max(now, state.cooldown_until)
         for seconds, token_limit, request_limit in (
             (policy.window_seconds, window_limit, policy.requests_per_window),
-            (policy.day_seconds, policy.tokens_per_day, policy.requests_per_day),
+            (policy.day_seconds, policy.daily_token_limit, policy.requests_per_day),
         ):
             records = sorted((r for r in state.records if now-r.started < seconds), key=lambda r:r.started)
             remaining, count = sum(r.tokens for r in records), len(records)
@@ -459,12 +459,12 @@ class QuotaGovernor:
                     codes.add(code)
                 continue
             limit = min(policy.tokens_per_window, state.token_limit or policy.tokens_per_window)
-            if tokens > min(limit, policy.tokens_per_day) or requests > min(policy.requests_per_window, policy.requests_per_day):
+            if tokens > min(limit, policy.daily_token_limit) or requests > min(policy.requests_per_window, policy.requests_per_day):
                 codes.add('request_budget_exceeded')
                 continue
             daily = [r for r in state.records if now - r.started < policy.day_seconds]
             recent = [r for r in daily if now - r.started < policy.window_seconds]
-            if sum(r.tokens for r in daily) + tokens > policy.tokens_per_day or len(daily) + requests > policy.requests_per_day:
+            if sum(r.tokens for r in daily) + tokens > policy.daily_token_limit or len(daily) + requests > policy.requests_per_day:
                 codes.add('quota_exhausted')
             elif (now < state.cooldown_until
                     or sum(r.tokens for r in recent) + tokens > limit
@@ -487,7 +487,7 @@ class QuotaGovernor:
         if state.policy.authority == 'provider':
             return state.token_limit is not None and tokens > state.token_limit
         return tokens > min(state.policy.tokens_per_window, state.token_limit or state.policy.tokens_per_window,
-                            state.policy.tokens_per_day)
+                            state.policy.daily_token_limit)
 
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -587,7 +587,11 @@ class PersistentQuotaGovernor(QuotaGovernor):
                     continue
                 row = data['buckets'][key]
                 old_policy = QuotaPolicy.model_validate(row['policy'])
-                if old_policy.model_dump(exclude={'authority'}) != state.policy.model_dump(exclude={'authority'}):
+                # โหมด provider ใช้เพดานที่ API รายงาน ตัวเลขในไฟล์จึงปรับตาม console ได้โดยคงประวัติเดิม
+                # แต่ bucket, scope และช่วงเวลาต้องตรง เพื่อให้ records เดิมถูกนับในหน้าต่างเดียวกัน
+                limits = {'authority', 'requests_per_window', 'tokens_per_window', 'requests_per_day', 'tokens_per_day'}
+                compared = limits if old_policy.authority == state.policy.authority == 'provider' else {'authority'}
+                if old_policy.model_dump(exclude=compared) != state.policy.model_dump(exclude=compared):
                     raise ValueError("Conflicting persistent quota policy")
                 records = [Permit(**r) for r in row["records"]]
                 if any(r.bucket != key for r in records) or len({r.reservation_id for r in records}) != len(records):
