@@ -1,0 +1,15 @@
+{
+  "id": "tech-01",
+  "message": "ISO กับ shutter speed ต่างกันยังไง ถ่ายกลางคืนควรตั้งประมาณไหน",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "external_knowledge"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[ถามเทคนิค] ความรู้ทั่วไปด้านการถ่ายภาพ ต้องตอบจากผลค้นเว็บพร้อมแหล่งอ้างอิง ไม่ต้องถามกลับ"
+}

@@ -11,7 +11,8 @@ from app.infrastructure.supabase.supabase_repository import SupabaseRepository
 def _runtime():
     http = SimpleNamespace(timeout_seconds=5, max_connections=1,
                            max_keepalive_connections=1, keepalive_expiry_seconds=1)
-    return SimpleNamespace(http=http)
+    retrieve = SimpleNamespace(max_candidates=25, description_characters=600)
+    return SimpleNamespace(http=http, retrieve=retrieve)
 
 
 def _repository(handler):

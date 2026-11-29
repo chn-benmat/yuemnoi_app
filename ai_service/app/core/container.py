@@ -3,6 +3,7 @@ from app.application.use_cases.process_chat_message_use_case import ProcessChatM
 from app.application.use_cases.query_items_use_case import QueryItemsUseCase
 from app.application.use_cases.route_intent_use_case import RouteIntentUseCase
 from app.application.use_cases.plan_chat_turn_use_case import PlanChatTurnUseCase
+from app.application.use_cases.skill_pipeline_use_case import SkillPipelineUseCase
 from app.application.services.conversation_context import ContextLimits
 from app.core.config import settings
 from app.domain.entities.catalog_guidance import GuidancePolicy
@@ -10,6 +11,7 @@ from app.infrastructure.cache.memory_cache_service import MemoryCacheService
 from app.infrastructure.llm.cascade_llm_service import CascadeLLMService
 from app.infrastructure.llm.groq_client import GroqClient
 from app.infrastructure.knowledge.file_knowledge_repository import FileKnowledgeRepository
+from app.infrastructure.knowledge.skill_document_repository import SkillDocumentRepository
 from app.infrastructure.search.tavily_client import TavilyClient
 from app.infrastructure.supabase.supabase_repository import SupabaseRepository
 from app.infrastructure.runtime.execution import RuntimeExecutionGuard
@@ -24,7 +26,7 @@ class Container:
         self.cache_service = MemoryCacheService(default_ttl=settings.CACHE_TTL_SECONDS)
         self.item_repository = SupabaseRepository(cache_service=self.cache_service, runtime=self.execution_guard.runtime)
         self.knowledge_repository = FileKnowledgeRepository(settings.APP_KNOWLEDGE_PATH)
-        self.search_service = TavilyClient()
+        self.search_service = TavilyClient(policy=self.execution_guard.runtime.search, cache=self.cache_service)
         self.groq_client = GroqClient()
         self.llm_service = CascadeLLMService(
             groq_client=self.groq_client,
@@ -56,11 +58,17 @@ class Container:
             item_repository=self.item_repository,
             policy=self.guidance_policy,
         )
+        context_limits = ContextLimits(settings.INTENT_CONTEXT_MAX_MESSAGES, settings.INTENT_CONTEXT_MAX_CHARACTERS)
+        interpretation = self.execution_guard.policy.model_dump(
+            mode="json", exclude={"approval", "status", "production_enabled", "schema_version", "version"})
         self.plan_chat_turn_use_case = PlanChatTurnUseCase(
             self.llm_service, self.item_repository, self.knowledge_repository, self.query_items_use_case,
-            self.search_service, ContextLimits(settings.INTENT_CONTEXT_MAX_MESSAGES, settings.INTENT_CONTEXT_MAX_CHARACTERS),
-            self.guidance_policy, self.execution_guard.policy.model_dump(mode="json", exclude={"approval", "status", "production_enabled", "schema_version", "version"}),
-            self.execution_guard)
+            self.search_service, context_limits, self.guidance_policy, interpretation, self.execution_guard)
+        self._context_limits, self._interpretation = context_limits, interpretation
+        # flag ระดับ server อ่านครั้งเดียวตอนประกอบ ไม่สลับ pipeline กลาง request; ค่าเริ่มต้นยังเป็น monolith
+        self.fast_path = self.plan_chat_turn_use_case
+        if self.execution_guard.runtime.pipeline == "skills":
+            self.fast_path = self.build_skill_pipeline()
         self.process_chat_message_use_case = ProcessChatMessageUseCase(
             context_limits=ContextLimits(settings.INTENT_CONTEXT_MAX_MESSAGES, settings.INTENT_CONTEXT_MAX_CHARACTERS),
             route_intent=self.route_intent_use_case,
@@ -73,8 +81,20 @@ class Container:
             stream_heartbeat_seconds=settings.CHAT_STREAM_HEARTBEAT_SECONDS,
             stream_chunk_characters=settings.CHAT_STREAM_CHUNK_CHARACTERS,
             execution_guard=self.execution_guard,
-            fast_path=self.plan_chat_turn_use_case,
+            fast_path=self.fast_path,
         )
+
+    def build_skill_pipeline(self):
+        # แยกเป็นเมธอดเพื่อให้ตัวรันประเมิน (evaluation/run_eval.py) สร้าง skill pipeline คู่กับ monolith
+        # จาก dependency ชุดเดียวกันได้ โดยไม่แก้ค่า pipeline ใน config กลาง
+        # persona/skill ฉบับ draft เปิดได้เฉพาะเมื่อ process env อนุญาต ตามกติกาเดียวกับ runtime
+        self.skill_documents = SkillDocumentRepository.from_environment(settings.PERSONA_PATH, settings.SKILLS_DIR)
+        # อ่านเอกสารทั้งหมดตอนประกอบ เพื่อให้ไฟล์ draft หรือ digest ไม่ตรงทำให้ service ไม่ start แทนการล้มกลาง request
+        self.skill_documents.preload()
+        return SkillPipelineUseCase(
+            self.llm_service, self.item_repository, self.knowledge_repository, self.search_service,
+            self.skill_documents, self._context_limits, self.guidance_policy, self._interpretation,
+            self.execution_guard.runtime, execution_guard=self.execution_guard)
 
     async def start(self):
         await self.item_repository.start()

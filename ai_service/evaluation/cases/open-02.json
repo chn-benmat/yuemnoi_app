@@ -1,0 +1,16 @@
+{
+  "id": "open-02",
+  "message": "พอดีจะเริ่มถ่ายคลิปลงยูทูป ต้องเช่าอะไรบ้างอะ",
+  "expect_clarify": true,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "choices_match_question",
+    "choices_match_items"
+  ],
+  "note": "[ปลายเปิด] ไม่รู้แนวคลิป (คุยหน้ากล้อง/ท่องเที่ยว/รีวิว) ช้อยส์ควรเป็นแนวคลิป ไม่ใช่ถามยี่ห้อ"
+}

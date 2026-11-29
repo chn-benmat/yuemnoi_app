@@ -16,9 +16,11 @@ T = TypeVar("T", bound=BaseModel)
 
 
 class ValidatedFile(Generic[T]):
-    def __init__(self, path: Path, schema: type[T]):
+    def __init__(self, path: Path, schema: type[T], *, context: dict | None = None):
         self.path = path.expanduser().resolve()
         self.schema = schema
+        # context ส่งต่อให้ validator เช่น allow_draft ของ loader ที่ไม่พึ่ง env
+        self.context = context
         self._hash = None
         self._document = None
         self._lock = threading.Lock()
@@ -36,7 +38,7 @@ class ValidatedFile(Generic[T]):
             self._hash, self._document = None, None
             try:
                 value = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_pairs)
-                document = self.schema.model_validate(value)
+                document = self.schema.model_validate(value, context=self.context)
             except (UnicodeDecodeError, ValueError, ValidationError):
                 raise RuntimeConfigurationException("runtime_document_invalid") from None
             self._hash, self._document = fingerprint, document

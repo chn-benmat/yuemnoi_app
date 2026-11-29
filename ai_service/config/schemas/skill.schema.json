@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "Approval": {
+      "additionalProperties": false,
+      "properties": {
+        "approved_by": {
+          "minLength": 1,
+          "title": "Approved By",
+          "type": "string"
+        },
+        "approved_at": {
+          "format": "date-time",
+          "title": "Approved At",
+          "type": "string"
+        },
+        "authorization": {
+          "minLength": 1,
+          "title": "Authorization",
+          "type": "string"
+        },
+        "content_sha256": {
+          "minLength": 1,
+          "title": "Content Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approved_by",
+        "approved_at",
+        "authorization",
+        "content_sha256"
+      ],
+      "title": "Approval",
+      "type": "object"
+    },
+    "PendingApproval": {
+      "additionalProperties": false,
+      "properties": {
+        "approved_by": {
+          "title": "Approved By",
+          "type": "null"
+        },
+        "approved_at": {
+          "title": "Approved At",
+          "type": "null"
+        },
+        "authorization": {
+          "minLength": 1,
+          "title": "Authorization",
+          "type": "string"
+        },
+        "content_sha256": {
+          "title": "Content Sha256",
+          "type": "null"
+        }
+      },
+      "required": [
+        "approved_by",
+        "approved_at",
+        "authorization",
+        "content_sha256"
+      ],
+      "title": "PendingApproval",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "2",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "version": {
+      "minLength": 1,
+      "title": "Version",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "approved",
+        "draft"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "production_enabled": {
+      "title": "Production Enabled",
+      "type": "boolean"
+    },
+    "approval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Approval"
+        },
+        {
+          "$ref": "#/$defs/PendingApproval"
+        }
+      ],
+      "title": "Approval"
+    },
+    "skill_id": {
+      "enum": [
+        "understand",
+        "shortlist",
+        "clarify",
+        "catalog_answer",
+        "app_info",
+        "web_research",
+        "converse"
+      ],
+      "title": "Skill Id",
+      "type": "string"
+    },
+    "instruction": {
+      "minLength": 1,
+      "title": "Instruction",
+      "type": "string"
+    },
+    "review_criteria": {
+      "minLength": 1,
+      "title": "Review Criteria",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "version",
+    "status",
+    "production_enabled",
+    "approval",
+    "skill_id",
+    "instruction",
+    "review_criteria"
+  ],
+  "title": "SkillFile",
+  "type": "object"
+}

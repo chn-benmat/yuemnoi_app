@@ -17,7 +17,7 @@ _SAFE_RATE_HEADERS = frozenset({
     "x-ratelimit-reset-requests", "x-ratelimit-reset-tokens",
 })
 _CHECKS = frozenset({"relevance", "completeness", "neutral_voice", "choice_equivalence",
-                     "grounding", "context", "followups"})
+                     "grounding", "context", "followups", "request_understood"})
 _ISSUE_KINDS = frozenset({"semantic", "neutral_voice", "grounding", "context", "choice", "contract"})
 # ขอบเขตข้อมูลวินิจฉัยเป็นข้อจำกัดด้านความปลอดภัย ไม่ใช่การกำหนดพฤติกรรมบทสนทนา
 _MAX_EVENTS = 128

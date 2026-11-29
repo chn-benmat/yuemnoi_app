@@ -42,7 +42,7 @@ class CompareItemsUseCase:
         if not decision.search_query:
             decision.search_query = query
 
-        search_sources = await self._search.search(query=query, max_results=3)
+        search_sources = (await self._search.search(query=query, max_results=3)).sources
         matrix: ComparisonMatrix = await self._fact_service.verify_and_synthesize(
             target_items=target_names,
             sources=search_sources,

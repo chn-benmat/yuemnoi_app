@@ -1,0 +1,17 @@
+{
+  "id": "missing-03",
+  "message": "ขอเช่ารถตู้ไปต่างจังหวัดสามวันได้มั้ยครับ",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [
+    "out_of_scope"
+  ],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[ถามสินค้าที่ไม่มี] แอปให้เช่าอุปกรณ์ ไม่ควรแต่งว่ามีรถให้เช่า ผู้ใช้ต้องยืนยันกับ catalog ว่าไม่มีจริง"
+}

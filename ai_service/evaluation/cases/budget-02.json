@@ -1,0 +1,16 @@
+{
+  "id": "budget-02",
+  "message": "งบพันนึง ใช้ได้ 3 วัน",
+  "expect_clarify": true,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "choices_match_question",
+    "choices_match_items"
+  ],
+  "note": "[บอกแค่งบ] มีงบรวมและระยะเวลา แต่ไม่มีการใช้งาน ช้อยส์ควรเป็นการใช้งาน ไม่ถามงบหรือจำนวนวันซ้ำ"
+}

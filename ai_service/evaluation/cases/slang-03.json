@@ -1,0 +1,15 @@
+{
+  "id": "slang-03",
+  "message": "เต้นท์นอนได้4คนมีป่าวว",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[ภาษาพูด/สะกดผิด] สะกด 'เต้นท์' และ 'ป่าวว' ไม่เว้นวรรค ต้องจับจำนวนคน 4 เป็นเงื่อนไข"
+}

@@ -1,0 +1,16 @@
+{
+  "id": "open-04",
+  "message": "จะจัดปาร์ตี้วันเกิดที่บ้าน ต้องใช้อะไรบ้าง ช่วยคิดหน่อย",
+  "expect_clarify": true,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "choices_match_question",
+    "choices_match_items"
+  ],
+  "note": "[ปลายเปิด] ต้องเข้าใจว่าเป็นงานในบ้าน ถามขนาดงานหรือสิ่งที่อยากได้ (เสียง/ไฟ/จอ) ไม่ควรเดาว่าเป็นงานกลางแจ้ง"
+}

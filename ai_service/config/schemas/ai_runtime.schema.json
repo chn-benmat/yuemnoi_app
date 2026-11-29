@@ -33,6 +33,23 @@
       "title": "Approval",
       "type": "object"
     },
+    "EvaluationPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "price_per_million_tokens": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ModelPrice"
+          },
+          "title": "Price Per Million Tokens",
+          "type": "object"
+        }
+      },
+      "required": [
+        "price_per_million_tokens"
+      ],
+      "title": "EvaluationPolicy",
+      "type": "object"
+    },
     "FlowBudget": {
       "additionalProperties": false,
       "properties": {
@@ -47,7 +64,7 @@
           "type": "number"
         },
         "logical_calls": {
-          "maximum": 5,
+          "maximum": 6,
           "minimum": 1,
           "title": "Logical Calls",
           "type": "integer"
@@ -253,6 +270,71 @@
       "title": "LoadProfile",
       "type": "object"
     },
+    "ModelPrice": {
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Input"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Output"
+        }
+      },
+      "required": [
+        "input",
+        "output"
+      ],
+      "title": "ModelPrice",
+      "type": "object"
+    },
+    "PendingApproval": {
+      "additionalProperties": false,
+      "properties": {
+        "approved_by": {
+          "title": "Approved By",
+          "type": "null"
+        },
+        "approved_at": {
+          "title": "Approved At",
+          "type": "null"
+        },
+        "authorization": {
+          "minLength": 1,
+          "title": "Authorization",
+          "type": "string"
+        },
+        "content_sha256": {
+          "title": "Content Sha256",
+          "type": "null"
+        }
+      },
+      "required": [
+        "approved_by",
+        "approved_at",
+        "authorization",
+        "content_sha256"
+      ],
+      "title": "PendingApproval",
+      "type": "object"
+    },
     "ProviderProfile": {
       "additionalProperties": false,
       "properties": {
@@ -417,9 +499,16 @@
           "type": "integer"
         },
         "tokens_per_day": {
-          "exclusiveMinimum": 0,
-          "title": "Tokens Per Day",
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tokens Per Day"
         },
         "day_seconds": {
           "exclusiveMinimum": 0,
@@ -439,6 +528,66 @@
       "title": "QuotaPolicy",
       "type": "object"
     },
+    "RetrievePolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "max_candidates": {
+          "exclusiveMinimum": 0,
+          "title": "Max Candidates",
+          "type": "integer"
+        },
+        "description_characters": {
+          "exclusiveMinimum": 0,
+          "title": "Description Characters",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_candidates",
+        "description_characters"
+      ],
+      "title": "RetrievePolicy",
+      "type": "object"
+    },
+    "SearchPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "enum": [
+            "basic",
+            "advanced"
+          ],
+          "title": "Depth",
+          "type": "string"
+        },
+        "max_results": {
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "title": "Max Results",
+          "type": "integer"
+        },
+        "cache_ttl_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Cache Ttl Seconds",
+          "type": "number"
+        },
+        "preferred_domains": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Preferred Domains",
+          "type": "array"
+        }
+      },
+      "required": [
+        "depth",
+        "max_results",
+        "cache_ttl_seconds",
+        "preferred_domains"
+      ],
+      "title": "SearchPolicy",
+      "type": "object"
+    },
     "StageRoute": {
       "additionalProperties": false,
       "properties": {
@@ -456,6 +605,24 @@
           },
           "title": "P95 Seconds",
           "type": "object"
+        },
+        "reasoning_effort": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reasoning Effort"
         }
       },
       "required": [
@@ -468,6 +635,9 @@
       "additionalProperties": false,
       "properties": {
         "planning": {
+          "$ref": "#/$defs/StageRoute"
+        },
+        "shortlist": {
           "$ref": "#/$defs/StageRoute"
         },
         "evidence": {
@@ -508,6 +678,7 @@
       },
       "required": [
         "planning",
+        "shortlist",
         "evidence",
         "review",
         "repair",
@@ -555,17 +726,27 @@
       "type": "string"
     },
     "status": {
-      "const": "approved",
+      "enum": [
+        "approved",
+        "draft"
+      ],
       "title": "Status",
       "type": "string"
     },
     "production_enabled": {
-      "const": true,
       "title": "Production Enabled",
       "type": "boolean"
     },
     "approval": {
-      "$ref": "#/$defs/Approval"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Approval"
+        },
+        {
+          "$ref": "#/$defs/PendingApproval"
+        }
+      ],
+      "title": "Approval"
     },
     "knowledge_path": {
       "minLength": 1,
@@ -641,6 +822,31 @@
     },
     "stages": {
       "$ref": "#/$defs/StageRouting"
+    },
+    "pipeline": {
+      "enum": [
+        "monolith",
+        "skills"
+      ],
+      "title": "Pipeline",
+      "type": "string"
+    },
+    "retrieve": {
+      "$ref": "#/$defs/RetrievePolicy"
+    },
+    "search": {
+      "$ref": "#/$defs/SearchPolicy"
+    },
+    "evaluation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EvaluationPolicy"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [
@@ -665,7 +871,10 @@
     "http",
     "stream",
     "quota_ledger",
-    "stages"
+    "stages",
+    "pipeline",
+    "retrieve",
+    "search"
   ],
   "title": "RuntimeDocument",
   "type": "object"

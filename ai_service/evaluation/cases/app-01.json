@@ -1,0 +1,15 @@
+{
+  "id": "app-01",
+  "message": "เช่าของในแอปนี้ต้องทำยังไงบ้าง เริ่มจากตรงไหน",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "app_info"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[เรื่องแอป] ขั้นตอนการเช่า ต้องตอบจาก app knowledge ที่อนุมัติแล้วเท่านั้น ถ้าไม่มีให้บอกข้อจำกัด"
+}

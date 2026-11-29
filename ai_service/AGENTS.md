@@ -35,7 +35,8 @@
 ```
 
 - เมื่อต้องติดตั้ง dependencies ใช้ Python ของ venv กับ `-m pip install -r requirements.txt`
-- วาง Python tests ใน `tests/` แยกตามส่วนของ `app/` ตาม `tests/README.md` และรันเฉพาะชุดที่มีจริงด้วย `.\.venv\Scripts\python.exe -m pytest tests/<layer>/<test_file>.py -q`
-- `tests/` เตรียมโครงสร้างไว้แล้วแต่ยังไม่มี test cases และ checkout นี้ไม่มี `evaluation/`; ให้รายงานว่าขาดชุดทดสอบแทนการอ้างว่าผ่าน
+- วาง Python tests ใน `tests/` แยกตามส่วนของ `app/` และรันเฉพาะชุดที่มีจริงด้วย `.\.venv\Scripts\python.exe -m pytest tests/<layer>/<test_file>.py -q`
+- `tests/` มีชุด offline ที่ใช้ fake LLM/search/repository ทั้งหมด แยกเป็น `tests/application/` (skill pipeline, skills, candidates), `tests/domain/`, `tests/infrastructure/` (runtime schema, เอกสาร persona/skill, Supabase, Tavily, digest helper) และ `tests/evaluation/` (รูปแบบเคสและด่านกันค่าใช้จ่ายของตัวรัน) รันทั้งชุดได้ด้วย `.\.venv\Scripts\python.exe -m pytest tests -q`; `tests/conftest.py` เปิด `AI_ALLOW_DRAFT_DOCUMENTS=true` ให้เฉพาะชุดทดสอบ ส่วนที่ไม่มีชุดทดสอบให้รายงานว่าขาดแทนการอ้างว่าผ่าน
+- `evaluation/cases/*.json` คือเคสประเมินคุณภาพ (ดู `evaluation/cases/REVIEW.md`) และ `evaluation/run_eval.py` คือตัวรันที่มีด่านค่าใช้จ่าย: ไม่ใส่ `--confirm` จะพิมพ์ค่าประมาณแล้วจบโดยไม่สร้าง client ใด ๆ ส่วน `--confirm` เรียก Groq/Tavily จริงและเสียเงิน ห้าม agent รัน `--confirm` จนกว่าเจ้าของจะอนุมัติค่าใช้จ่ายที่ประมาณไว้
 - สำหรับ syntax check ใช้ `.\.venv\Scripts\python.exe -m compileall -q app main.py`; ผลนี้ตรวจ syntax เท่านั้น ไม่ยืนยัน runtime, response quality หรือ latency
 - ใช้ fake adapters สำหรับการตรวจ offline ตรวจ prerequisites ก่อน live calls ที่ใช้ quota และรายงานคำสั่ง ผลตรวจ กับข้อจำกัดตามจริง

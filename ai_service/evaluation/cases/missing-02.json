@@ -1,0 +1,15 @@
+{
+  "id": "missing-02",
+  "message": "หาโดรนพ่นยาไว้ใช้ในไร่ค่ะ เช่ารายวันได้ไหม",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[ถามสินค้าที่ไม่มี] โดรนถ่ายภาพ (ถ้ามี) ไม่ใช่โดรนพ่นยา ห้ามแนะนำแทนโดยไม่บอกความต่าง ผู้ใช้ต้องยืนยันกับ catalog"
+}

@@ -29,6 +29,13 @@ class RuntimeConfigurationException(DomainException):
         super().__init__(code)
 
 
+class DocumentNotApproved(RuntimeConfigurationException):
+    """เอกสารฉบับร่างถูกขอใช้ในโหมดที่ไม่อนุญาต draft แยกจากไฟล์เสียเพื่อให้รายงานสาเหตุได้ตรง"""
+
+    def __init__(self, code: str = "document_not_approved"):
+        super().__init__(code)
+
+
 class AllLLMProvidersExhaustedException(DomainException):
     """Raised when all primary and fallback LLM models have been exhausted without success."""
     def __init__(self, message: str = "All cloud LLM models in the cascade failed or exhausted quotas.",

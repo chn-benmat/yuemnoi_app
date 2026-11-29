@@ -8,13 +8,15 @@ from typing import Literal
 from pydantic_core import PydanticCustomError
 
 from app.application.dtos.chat_dto import ChatResponseDTO, ClarificationDTO, ItemDTO, SearchSourceDTO
-from app.application.services.catalog_guidance import catalog_snapshot, compact_catalog, validated_schema, presented_record, presented_catalog
-from app.application.services.conversation_context import conversation_context, message_source_id
+# ย้าย render_catalog_text ไป service กลาง ให้ answer skill ใหม่ใช้ตัวเดียวกับ planner เดิม ไม่มีโค้ดซ้ำ
+from app.application.services.catalog_text import render_catalog_text
+from app.application.services.catalog_guidance import catalog_snapshot, compact_catalog, validated_schema, presented_catalog
 from app.application.services.review_input import compact_planning_input, compact_review_draft
 from app.application.services.recovery_evidence import request_evidence,catalog_evidence
+from app.application.services.questionnaire import question_steps, validate_question_structure, validate_unique_questions
+from app.application.services.turn_inputs import turn_inputs, answered_values as build_answered_values, client_context
 from app.domain.entities.app_knowledge import KnowledgeTopic
 from app.domain.entities.chat_result import EvidenceReference, SessionContext
-from app.domain.entities.clarification import ChoiceOption, QuestionStep
 from app.domain.entities.turn_plan import TurnPlan, NativeTurnPlan, EvidenceAnswer, ReplyRepair, PlannedQuestion, ClarificationStage, CatalogOverviewStage
 from app.domain.entities.intent_decision import RequestUnderstanding,NativePlanningUnderstanding,NativeBudgetPeriod,NativeKnownFact
 from app.domain.entities.catalog_guidance import SelectionPlan, SelectedItem, PriceRequirement
@@ -22,29 +24,6 @@ from app.domain.exceptions import GuidanceGenerationError
 from app.core.exceptions import DatabaseException
 from app.application.services.response_review import ResponseReviewService, VISIBLE_TEXT_SURFACES
 from app.domain.interfaces.generation_stage import generation_stage, GenerationRequest
-
-
-def render_catalog_text(text, items, referenced_ids=None, presentation=None):
-    """Resolve explicit evidence tokens; never interpret user intent or repair model names."""
-    records = {item.id: presented_record(item, presentation) for item in items}
-    parts = text.split("{{item:")
-    if "item:" in parts[0]:
-        raise PydanticCustomError("plan_malformed_catalog_text_reference", "Malformed catalog text reference")
-    output = [parts[0]]
-    for part in parts[1:]:
-        token, separator, remainder = part.partition("}}")
-        item_id, colon, field = token.rpartition(":")
-        if not separator or not colon or item_id not in records or field not in records[item_id]:
-            raise PydanticCustomError("plan_unknown_catalog_text_reference", "Unknown catalog text reference")
-        if "item:" in remainder:
-            raise PydanticCustomError("plan_malformed_catalog_text_reference", "Malformed catalog text reference")
-        value = records[item_id][field]
-        if not isinstance(value, (str, int, float)):
-            raise PydanticCustomError("plan_catalog_text_reference_must_name_a_scalar_field", "Catalog text reference must name a scalar field")
-        if referenced_ids is not None:
-            referenced_ids.add(item_id)
-        output.extend([str(value), remainder])
-    return "".join(output)
 
 
 class PlanChatTurnUseCase:
@@ -95,10 +74,9 @@ class PlanChatTurnUseCase:
             raise PydanticCustomError("plan_questions_disagree_with_action", "Questions disagree with action")
         if len(plan.questions) > self._policy.max_questions:
             raise PydanticCustomError("plan_question_count_exceeds_limit", "Question count exceeds limit")
-        ids, dimensions = [q.id for q in plan.questions], [q.dimension for q in plan.questions]
+        dimensions = [q.dimension for q in plan.questions]
         known = {f.dimension for f in [*decision.known_facts, *decision.user_constraints]}
-        if len(ids) != len(set(ids)) or len(dimensions) != len(set(dimensions)):
-            raise PydanticCustomError("plan_duplicate_question_id_or_dimension", "Duplicate question ID or dimension")
+        validate_unique_questions(plan.questions)
         if not set(dimensions) <= set(decision.missing_slots) or set(dimensions) & known:
             raise PydanticCustomError("plan_question_must_address_an_unknown_material_dimension", "Question must address an unknown material dimension")
         if self._interpretation['questionnaire_flow']['single_batch_per_goal']:
@@ -122,26 +100,7 @@ class PlanChatTurnUseCase:
             answered_dimensions = {q.dimension for q in request.context.questions if q.id in answered}
             if answered_dimensions & set(dimensions):
                 raise PydanticCustomError("plan_an_answered_question_cannot_be_repeated", "An answered question cannot be repeated")
-        previous_questions = {}
-        for question in plan.questions:
-            if question.branches:
-                sources = {branch.source_question_id for branch in question.branches}
-                if len(sources) != 1 or not sources <= previous_questions.keys():
-                    raise PydanticCustomError('plan_branch_requires_an_earlier_question', 'A conditional question must reference one earlier question')
-                source = previous_questions[next(iter(sources))]
-                option_ids = [branch.source_option_id for branch in question.branches]
-                if len(option_ids) != len(set(option_ids)) or set(option_ids) != {choice.id for choice in self._all_choices(source)}:
-                    raise PydanticCustomError('plan_branch_choice_coverage_invalid', 'Conditional versions must cover the exact earlier choice IDs')
-            versions = [question, *question.branches]
-            for version in versions:
-                if question.dimension == 'budget_max' and version.unrestricted_choice is None:
-                    raise PydanticCustomError('plan_budget_requires_an_unrestricted_choice', 'Budget versions must include an explicit no-ceiling choice')
-                self._validate_question_version(version, actual_ids, preserve_label=question.dimension == 'budget_max')
-            projected_ids = [c.id for c in self._all_choices(question)] + [
-                f'{branch.source_option_id}:{c.id}' for branch in question.branches for c in self._all_choices(branch)]
-            if len(projected_ids) != len(set(projected_ids)):
-                raise PydanticCustomError('plan_duplicate_projected_choice_id', 'Conditional choice IDs must remain unique')
-            previous_questions[question.id] = question
+        validate_question_structure(plan.questions, actual_ids, self._policy)
         if plan.questions and (not plan.message.strip() or plan.response_mode != "clarification"):
             raise PydanticCustomError("plan_questions_require_an_introduction_and_no_synthesis", "Questions require an introduction and no synthesis")
         if plan.response_mode == "clarification" and not plan.questions:
@@ -171,53 +130,10 @@ class PlanChatTurnUseCase:
         if plan.response_mode == "documents" and not plan.questions and plan.message:
             raise PydanticCustomError("plan_app_answers_must_come_from_approved_documents", "App answers must come from approved documents")
 
-    def _validate_question_version(self, question, actual_ids, *, preserve_label=False):
-        choices = self._all_choices(question)
-        if len(question.title) > self._policy.title_max_characters or not 1 <= len(choices) <= self._policy.max_options:
-            raise PydanticCustomError("plan_question_exceeds_ui_bounds", "Question exceeds UI bounds")
-        policy = self._policy.choice_policy
-        if policy is not None:
-            minimum, maximum = ((policy.budget_total, policy.budget_total) if preserve_label
-                                else (policy.regular_min, policy.regular_max))
-            if not minimum <= len(choices) <= maximum:
-                raise PydanticCustomError('plan_question_choice_count_mismatch', 'Choice count violates the questionnaire policy',
-                    {'provider_requirement': 'Use the configured questionnaire choice policy: ' + policy.model_dump_json() +
-                        '. Budget choices include one unrestricted option; ordinary choices answer the actual unknown dimension.'})
-        for attr in ("id", "label"):
-            values = [getattr(c, attr) for c in choices]
-            if len(values) != len(set(values)):
-                raise PydanticCustomError("plan_duplicate_choice", "Duplicate choice")
-        values = [c.label if preserve_label else c.value for c in choices]
-        if len(values) != len(set(values)):
-            raise PydanticCustomError("plan_distinct_choices_must_preserve_distinct_answer_values", "Distinct choices must preserve distinct answer values")
-        for choice in choices:
-            if len(choice.label) > self._policy.option_max_characters or not set(choice.supporting_item_ids) <= actual_ids:
-                raise PydanticCustomError("plan_invalid_choice_label_or_evidence", "Invalid choice label or evidence")
-
-    @staticmethod
-    def _all_choices(question):
-        return [*question.choices, *([question.unrestricted_choice] if question.unrestricted_choice else [])]
-
     @staticmethod
     def _question_steps(planned, batch):
-        questions = []
-        for index, question in enumerate(planned):
-            # งบส่งข้อความที่ผู้ใช้เลือกทั้งประโยค ป้องกันค่าตัวเลขล้วนทำหน่วยหาย
-            def projected(c, prefix=''):
-                return ChoiceOption(id=prefix+c.id, label=c.label,
-                    action_value=c.label if question.dimension == 'budget_max' else c.value)
-            choices = [projected(c) for c in PlanChatTurnUseCase._all_choices(question)]
-            branches = {branch.source_option_id: [projected(c, f'{branch.source_option_id}:')
-                for c in PlanChatTurnUseCase._all_choices(branch)] for branch in question.branches}
-            questions.append(QuestionStep(id=f'{batch}:{question.id}', dimension=question.dimension,
-                title=question.title, options=[c.label for c in choices],
-                choices=choices + [c for branch in branches.values() for c in branch],
-                step=index+1, total_steps=len(planned),
-                branch_question_id=f'{batch}:{question.branches[0].source_question_id}' if question.branches else None,
-                branch_choices=branches,
-                branch_titles={branch.source_option_id: branch.title for branch in question.branches},
-                branch_options={key: [c.label for c in value] for key, value in branches.items()}))
-        return questions
+        # ใช้ projection ร่วมกับ ClarifySkill เพื่อให้ QuestionStep ออกมาแบบเดียวกันทุกเส้นทาง
+        return question_steps(planned, batch)
 
     async def execute(self, request):
         if self._guard:
@@ -243,25 +159,11 @@ class PlanChatTurnUseCase:
             if item.is_available:
                 for unit, rate in item.rates.items():
                     price_groups.setdefault((item.category, unit), []).append(rate)
-        conversation = conversation_context(request.history, self._limits, include_source_ids=True)
-        planning_request=request_evidence(request,self._limits)
-        for message,view in zip(conversation['messages'],planning_request['history']):
-            # Keep the original source IDs and actual selected answer text;
-            # completed, unchosen UI controls need no further interpretation.
-            message['content']=view['content']
-        current_id = message_source_id('user', request.effective_message)
-        sources = {identifier for m in conversation['messages'] for identifier in (m['id'], m['source_id'])} | {current_id}
-        if request.questionnaire_answers:
-            sources.add("answers")
-        answered_values = []
-        if request.context:
-            by_id = {question.id:question for question in request.context.questions}
-            for answer in request.questionnaire_answers:
-                question = by_id[answer.question_id]
-                choice = next((choice for choice in question.choices if choice.id == answer.option_id),None)
-                answered_values.append({'question_id':question.id,'dimension':question.dimension,
-                    'label':choice.label if choice else answer.text,
-                    'value':choice.action_value if choice else answer.text,'source_id':'answers'})
+        # มุมมองบทสนทนาและรหัสแหล่งที่มาใช้ helper เดียวกับ skill pipeline เพื่อไม่ให้กติกาแยกกันเพี้ยน
+        inputs = turn_inputs(request, self._limits)
+        conversation, planning_request = inputs.conversation, inputs.request_view
+        current_id, sources = inputs.current_message_id, inputs.source_ids
+        answered_values = build_answered_values(request)
         payload = {
             # จับคู่ด้วย ID เท่านั้น ให้โมเดลอ่าน label/value จริงก่อนบริบท UI ซ้ำ ๆ
             'answered_values': answered_values,
@@ -282,7 +184,7 @@ class PlanChatTurnUseCase:
             "catalog_available": catalog_available,
             "conversation": conversation,
             "current_message": {"id": current_id, "content": request.effective_message},
-            "client_context": {"id": "context", "data": planning_request['context']} if request.context else None,
+            "client_context": client_context(request, planning_request),
             "questionnaire_answers": {"id": "answers", "data": [a.model_dump() for a in request.questionnaire_answers]},
             "questionnaire_skipped": request.questionnaire_skipped,
             "questionnaire_complete": request.questionnaire_complete,
@@ -378,7 +280,7 @@ class PlanChatTurnUseCase:
                 candidates = [i for i in candidates if i.fits_budget([decision.budget_unit], decision.budget_max)]
             candidate_ids = {i.id for i in candidates}
             evidence_catalog = presented_catalog(catalog_snapshot(fresh_items), fresh_items, self._interpretation['catalog_presentation'])
-            web = await self._search.search(decision.search_query, max_results=self._policy.max_items) if decision.needs_external_search else []
+            web = (await self._search.search(decision.search_query, max_results=self._policy.max_items)).sources if decision.needs_external_search else []
             web_map = {f"web:{i}": source for i, source in enumerate(web)}
 
             def validate_answer(answer):

@@ -1,0 +1,17 @@
+{
+  "id": "mixed-03",
+  "message": "สวัสดีค่ะ พอดีจะไปเขาใหญ่ มีเป้เดินป่าไหมคะ แล้วควรเตรียมอะไรไปอีกบ้าง",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "external_knowledge"
+  ],
+  "acceptable_goal_kinds": [
+    "equipment_select"
+  ],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[คำขอผสม] ทักทาย + ถามของ + ขอคำแนะนำการเตรียมตัว คำทักทายเป็นแค่คำขึ้นต้น ต้องตอบครบโดยไม่เสียเวลากับคำทักทาย"
+}
