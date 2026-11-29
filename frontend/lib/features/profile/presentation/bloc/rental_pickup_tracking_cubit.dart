@@ -19,12 +19,18 @@ typedef PickupTrackingState = ({
 
 class RentalPickupTrackingCubit extends Cubit<PickupTrackingState> {
   RentalPickupTrackingCubit({
-    Future<RentalPickupPeerLocation?> Function({String? shareId, LatLng? point})?
+    Future<RentalPickupPeerLocation?> Function({
+      String? shareId,
+      LatLng? point,
+    })?
     sync,
   }) : _syncLocation = sync,
        super((own: null, peer: null, sharing: false, canShare: sync != null));
 
-  final Future<RentalPickupPeerLocation?> Function({String? shareId, LatLng? point})?
+  final Future<RentalPickupPeerLocation?> Function({
+    String? shareId,
+    LatLng? point,
+  })?
   _syncLocation;
   static const _syncInterval = Duration(seconds: 5);
   bool _active = false;
@@ -93,27 +99,44 @@ class RentalPickupTrackingCubit extends Cubit<PickupTrackingState> {
     if (!_active) return;
     final own = mapPoint(position.latitude, position.longitude);
     if (own == null || own == state.own) return;
-    emit((own: own, peer: state.peer, sharing: state.sharing, canShare: state.canShare));
+    emit((
+      own: own,
+      peer: state.peer,
+      sharing: state.sharing,
+      canShare: state.canShare,
+    ));
   }
 
   void _positionStreamEnded(int generation) {
     if (generation != _generation) return;
     _positions = null;
     _stopSharing();
-    emit((own: null, peer: state.peer, sharing: false, canShare: state.canShare));
+    emit((
+      own: null,
+      peer: state.peer,
+      sharing: false,
+      canShare: state.canShare,
+    ));
   }
 
   void toggleSharing() {
-    if (!_active || _syncBlocked || _syncLocation == null || state.own == null) return;
+    if (!_active || _syncBlocked || _syncLocation == null || state.own == null)
+      return;
     if (_shareId != null) {
       _stopSharing();
     } else {
       final random = Random.secure();
-      _shareId = List.generate(16, (_) => random.nextInt(256))
-          .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-          .join();
+      _shareId = List.generate(
+        16,
+        (_) => random.nextInt(256),
+      ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
     }
-    emit((own: state.own, peer: state.peer, sharing: _shareId != null, canShare: state.canShare));
+    emit((
+      own: state.own,
+      peer: state.peer,
+      sharing: _shareId != null,
+      canShare: state.canShare,
+    ));
     if (_shareId != null) _refresh();
   }
 
@@ -124,7 +147,10 @@ class RentalPickupTrackingCubit extends Cubit<PickupTrackingState> {
     unawaited(_clearSharedLocation(shareId, _request));
   }
 
-  Future<void> _clearSharedLocation(String shareId, Future<void>? request) async {
+  Future<void> _clearSharedLocation(
+    String shareId,
+    Future<void>? request,
+  ) async {
     try {
       // ให้การหยุดแชร์ตามหลังคำขอส่งพิกัดที่ยังค้างอยู่
       await request;
@@ -142,14 +168,24 @@ class RentalPickupTrackingCubit extends Cubit<PickupTrackingState> {
     }
     _refreshPending = false;
     final shareId = state.own == null ? null : _shareId;
-    final request = _request = _refreshPeer(_generation, shareId, shareId == null ? null : state.own);
-    unawaited(request.whenComplete(() {
-      _request = null;
-      if (_refreshPending) _refresh();
-    }));
+    final request = _request = _refreshPeer(
+      _generation,
+      shareId,
+      shareId == null ? null : state.own,
+    );
+    unawaited(
+      request.whenComplete(() {
+        _request = null;
+        if (_refreshPending) _refresh();
+      }),
+    );
   }
 
-  Future<void> _refreshPeer(int generation, String? shareId, LatLng? own) async {
+  Future<void> _refreshPeer(
+    int generation,
+    String? shareId,
+    LatLng? own,
+  ) async {
     final elapsed = Stopwatch()..start();
     try {
       final peer = await _syncLocation!(shareId: shareId, point: own);
@@ -176,7 +212,12 @@ class RentalPickupTrackingCubit extends Cubit<PickupTrackingState> {
   }
 
   void _setPeer(RentalPickupPeerLocation? peer) {
-    emit((own: state.own, peer: peer, sharing: state.sharing, canShare: state.canShare));
+    emit((
+      own: state.own,
+      peer: peer,
+      sharing: state.sharing,
+      canShare: state.canShare,
+    ));
   }
 
   @override

@@ -23,10 +23,16 @@ class RentalPickupLocationRemoteDataSource {
   final int bookingId;
   final String actor;
 
-  Future<RentalPickupPeerLocation?> sync({String? shareId, LatLng? point}) async {
+  Future<RentalPickupPeerLocation?> sync({
+    String? shareId,
+    LatLng? point,
+  }) async {
     final token = AuthSession.accessToken;
     if (token == null || AuthSession.userId != actor) {
-      throw const ApiClientException(ApiClientErrorType.invalidResponse, statusCode: 401);
+      throw const ApiClientException(
+        ApiClientErrorType.invalidResponse,
+        statusCode: 401,
+      );
     }
     final path = '/api/rentals/$bookingId/pickup-location';
     final headers = {'Authorization': 'Bearer $token'};
@@ -44,7 +50,10 @@ class RentalPickupLocationRemoteDataSource {
             },
           );
     if (response.statusCode != 200) {
-      throw ApiClientException(ApiClientErrorType.invalidResponse, statusCode: response.statusCode);
+      throw ApiClientException(
+        ApiClientErrorType.invalidResponse,
+        statusCode: response.statusCode,
+      );
     }
     final data = response.data;
     if (data is! Map || data['peer'] is! Map) return null;
