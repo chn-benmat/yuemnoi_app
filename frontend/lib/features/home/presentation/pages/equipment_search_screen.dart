@@ -1,5 +1,6 @@
 import 'package:frontend/core/widgets/app_popup.dart';
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/constants/colors.dart';
@@ -171,24 +172,22 @@ class _EquipmentSearchScreenState extends State<EquipmentSearchScreen> {
   }
 
   Future<void> _confirmClearSearchHistory() async {
-    final shouldClear = await showDialog<bool>(
+    final shouldClear = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => AppDialog(
         key: const ValueKey('clear-search-history-dialog'),
-        title: const Text('ล้างประวัติการค้นหา'),
-        content: const Text('ต้องการลบประวัติการค้นหาทั้งหมดหรือไม่?'),
-        actions: [
-          TextButton(
-            key: const ValueKey('cancel-clear-search-history'),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('ยกเลิก'),
-          ),
-          TextButton(
-            key: const ValueKey('confirm-clear-search-history'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('ลบประวัติ'),
-          ),
-        ],
+        icon: Icons.history_rounded,
+        title: 'ล้างประวัติการค้นหา',
+        message: 'ต้องการลบประวัติการค้นหาทั้งหมดหรือไม่?',
+        actions: AppDialogActions(
+          cancelKey: const ValueKey('cancel-clear-search-history'),
+          cancelLabel: 'ยกเลิก',
+          onCancel: () => Navigator.of(dialogContext).pop(false),
+          confirmKey: const ValueKey('confirm-clear-search-history'),
+          confirmLabel: 'ลบประวัติ',
+          tone: AppDialogTone.danger,
+          onConfirm: () => Navigator.of(dialogContext).pop(true),
+        ),
       ),
     );
 

@@ -1,13 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 
-import '../../../../../core/constants/colors.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/network/supabase_client.dart';
-import '../../../../../core/theme/app_text_styles.dart';
 import '../../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../../auth/presentation/bloc/auth_state.dart';
 import '../../bloc/profile_cubit.dart';
@@ -227,47 +226,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _logout() {
-    showDialog(
+    showAppDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'ออกจากระบบ',
-          style: TextStyle(
-            fontFamily: AppTextStyles.fontFamily,
-            fontWeight: FontWeight.bold,
-          ),
+      builder: (ctx) => AppDialog(
+        icon: Icons.logout_rounded,
+        title: 'ออกจากระบบ',
+        message: 'คุณต้องการออกจากระบบใช่หรือไม่?',
+        actions: AppDialogActions(
+          cancelLabel: 'ยกเลิก',
+          onCancel: () => Navigator.of(ctx).pop(),
+          confirmLabel: 'ออกจากระบบ',
+          onConfirm: () {
+            Navigator.of(ctx).pop();
+            _performLogout();
+          },
         ),
-        content: const Text(
-          'คุณต้องการออกจากระบบใช่หรือไม่?',
-          style: TextStyle(fontFamily: AppTextStyles.fontFamily),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
-              'ยกเลิก',
-              style: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                color: AppColors.labelColor,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _performLogout();
-            },
-            child: const Text(
-              'ออกจากระบบ',
-              style: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                color: AppColors.primaryColor,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

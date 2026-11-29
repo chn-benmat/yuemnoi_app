@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/colors.dart';
+import '../../../../core/widgets/app_dialog.dart';
+import '../../../../core/widgets/app_illustrated_dialog.dart';
 import '../../../../core/widgets/app_popup.dart';
 import '../../data/datasources/item_complaint_remote_data_source.dart';
 
@@ -62,29 +65,49 @@ class _ItemComplaintDialogState extends State<ItemComplaintDialog> {
 
   @override
   Widget build(BuildContext context) {
+    const bodyStyle = AppDialog.bodyStyle;
+    // ขอบช่องต้องเห็นได้แม้ยังไม่โฟกัส (contrast กับพื้นขาวราว 3:1)
+    const fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(16)),
+      borderSide: BorderSide(color: Color(0xFF9A90A8)),
+    );
+
     return PopScope(
       canPop: !_submitting,
-      child: AlertDialog(
-        scrollable: true,
-        title: const Text('รายละเอียดปัญหา'),
+      child: AppDialog(
+        title: 'รายละเอียดปัญหา',
         content: Form(
           key: _form,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(widget.reason),
-              const SizedBox(height: 12),
+              AppDialogInfoBox(icon: Icons.flag_rounded, title: widget.reason),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _controller,
                 readOnly: _submitting,
                 maxLength: _maxDetailsLength,
                 minLines: 3,
                 maxLines: 5,
-                decoration: const InputDecoration(
+                style: bodyStyle.copyWith(color: AppDialog.titleColor),
+                decoration: InputDecoration(
                   hintText:
                       'อธิบายปัญหาอย่างน้อย 5 ตัวอักษร โดยเว้นข้อมูลส่วนตัว',
+                  // สี hint ผ่านเกณฑ์ contrast 4.5:1 เพราะมีคำแนะนำเรื่องข้อมูลส่วนตัว
+                  hintStyle: bodyStyle.copyWith(color: const Color(0xFF6E6480)),
                   errorMaxLines: 2,
+                  filled: true,
+                  fillColor: const Color(0xFFF7F5FA),
+                  contentPadding: const EdgeInsets.all(14),
+                  border: fieldBorder,
+                  enabledBorder: fieldBorder,
+                  focusedBorder: fieldBorder.copyWith(
+                    borderSide: const BorderSide(
+                      color: AppColors.primaryColor,
+                      width: 1.5,
+                    ),
+                  ),
                 ),
                 validator: (value) {
                   final length = (value ?? '').trim().runes.length;
@@ -97,24 +120,19 @@ class _ItemComplaintDialogState extends State<ItemComplaintDialog> {
                   return null;
                 },
               ),
-              if (_submitError case final error?)
-                Text(
-                  error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+              if (_submitError case final error?) ...[
+                const SizedBox(height: 4),
+                AppDialogError(error),
+              ],
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-            child: const Text('ยกเลิก'),
-          ),
-          TextButton(
-            onPressed: _submitting ? null : _submit,
-            child: Text(_submitting ? 'กำลังส่งรายงาน…' : 'ส่งรายงาน'),
-          ),
-        ],
+        actions: AppDialogActions(
+          cancelLabel: 'ยกเลิก',
+          onCancel: _submitting ? null : () => Navigator.of(context).pop(),
+          confirmLabel: _submitting ? 'กำลังส่งรายงาน…' : 'ส่งรายงาน',
+          onConfirm: _submitting ? null : _submit,
+        ),
       ),
     );
   }

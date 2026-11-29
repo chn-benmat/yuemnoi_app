@@ -1,5 +1,6 @@
 import 'package:frontend/core/widgets/app_popup.dart';
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -81,25 +82,21 @@ class _LoginScreenState extends State<LoginScreen> {
     final deadline = DateFormat(
       'dd/MM/yyyy HH:mm',
     ).format(state.deleteAfter.toLocal());
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('กู้คืนบัญชี'),
-        content: Text(
-          'บัญชีนี้มีกำหนดลบถาวรวันที่ $deadline '
-          'ยืนยันเพื่อยกเลิกการลบและกลับมาใช้งานบัญชี',
+      builder: (dialogContext) => AppDialog(
+        icon: Icons.restore_rounded,
+        title: 'กู้คืนบัญชี',
+        message:
+            'บัญชีนี้มีกำหนดลบถาวรวันที่ $deadline '
+            'ยืนยันเพื่อยกเลิกการลบและกลับมาใช้งานบัญชี',
+        actions: AppDialogActions(
+          cancelLabel: 'ยกเลิก',
+          onCancel: () => Navigator.of(dialogContext).pop(false),
+          confirmLabel: 'ยืนยัน',
+          onConfirm: () => Navigator.of(dialogContext).pop(true),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('ยกเลิก'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('ยืนยัน'),
-          ),
-        ],
       ),
     );
     _restoreDialogOpen = false;

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
-import '../theme/app_text_styles.dart';
+import 'app_dialog.dart';
 
+/// popup แบบมีภาพประกอบและกล่องข้อมูล ใช้กรอบเดียวกับ [AppDialog]
 class AppIllustratedDialog extends StatelessWidget {
   const AppIllustratedDialog({
     super.key,
@@ -25,55 +26,16 @@ class AppIllustratedDialog extends StatelessWidget {
   final Widget actions;
   final String? errorMessage;
 
-  static const barrierColor = Color(0x990E0720);
-  static const actionStyle = ButtonStyle(
-    minimumSize: WidgetStatePropertyAll(Size(0, 50)),
-    padding: WidgetStatePropertyAll(
-      EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-    ),
-    textStyle: WidgetStatePropertyAll(
-      TextStyle(
-        fontFamily: AppTextStyles.fontFamily,
-        fontWeight: FontWeight.w600,
-        fontSize: 14,
-      ),
-    ),
-    shape: WidgetStatePropertyAll(
-      RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(16)),
-      ),
-    ),
-  );
+  static const barrierColor = AppDialog.barrierColor;
+  static const actionStyle = AppDialog.actionStyle;
 
   @override
   Widget build(BuildContext context) {
-    const bodyStyle = TextStyle(
-      color: Color(0xFF554A65),
-      fontFamily: AppTextStyles.fontFamily,
-      fontSize: 14,
-      height: 1.5,
-    );
+    const bodyStyle = AppDialog.bodyStyle;
 
-    return AlertDialog(
-      scrollable: true,
-      constraints: const BoxConstraints(minWidth: 280, maxWidth: 388),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(28)),
-      ),
-      titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-      contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-      actionsPadding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-      title: Text(
-        title,
-        textAlign: TextAlign.center,
-        style: AppTextStyles.headingLarge.copyWith(
-          color: const Color(0xFF241936),
-          fontSize: 22,
-        ),
-      ),
+    return AppDialog(
+      title: title,
+      actions: actions,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -101,68 +63,102 @@ class AppIllustratedDialog extends StatelessWidget {
           const SizedBox(height: 14),
           Text(message, textAlign: TextAlign.center, style: bodyStyle),
           const SizedBox(height: 16),
-          DecoratedBox(
-            decoration: const BoxDecoration(
-              color: Color(0xFFF7F1FE),
-              borderRadius: BorderRadius.all(Radius.circular(16)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEADBF9),
-                      borderRadius: BorderRadius.all(Radius.circular(10)),
-                    ),
-                    child: SizedBox.square(
-                      dimension: 34,
-                      child: Icon(
-                        infoIcon,
-                        size: 20,
-                        color: AppColors.primaryColor,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          infoTitle,
-                          style: bodyStyle.copyWith(
-                            color: const Color(0xFF4F266B),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          infoMessage,
-                          style: bodyStyle.copyWith(fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          AppDialogInfoBox(
+            icon: infoIcon,
+            title: infoTitle,
+            message: infoMessage,
           ),
           if (errorMessage case final String error) ...[
             const SizedBox(height: 12),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                error,
-                style: bodyStyle.copyWith(color: const Color(0xFFB42338)),
-              ),
-            ),
+            AppDialogError(error),
           ],
         ],
       ),
-      actions: [actions],
+    );
+  }
+}
+
+/// กล่องข้อมูลสีม่วงอ่อนพร้อมไอคอน ใช้ใน popup เพื่อเน้นข้อมูลสำคัญ
+class AppDialogInfoBox extends StatelessWidget {
+  const AppDialogInfoBox({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+    this.iconColor = AppColors.primaryColor,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? message;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    const bodyStyle = AppDialog.bodyStyle;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: AppDialog.softSurface,
+        borderRadius: BorderRadius.all(Radius.circular(16)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: message == null
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
+          children: [
+            DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Color(0xFFEADBF9),
+                borderRadius: BorderRadius.all(Radius.circular(10)),
+              ),
+              child: SizedBox.square(
+                dimension: 34,
+                child: Icon(icon, size: 20, color: iconColor),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: bodyStyle.copyWith(
+                      color: const Color(0xFF4F266B),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (message case final String text) ...[
+                    const SizedBox(height: 2),
+                    Text(text, style: bodyStyle.copyWith(fontSize: 13)),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// ข้อความผิดพลาดใน popup ที่ screen reader อ่านทันทีเมื่อแสดง
+class AppDialogError extends StatelessWidget {
+  const AppDialogError(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        message,
+        style: AppDialog.bodyStyle.copyWith(color: AppDialog.errorColor),
+      ),
     );
   }
 }

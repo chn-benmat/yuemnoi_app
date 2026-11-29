@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/services/media_download_service.dart';
@@ -132,37 +133,23 @@ class ChatMessageActionSheet extends StatelessWidget {
   }
 
   static void _confirmDelete(BuildContext context, VoidCallback onConfirm) {
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
-          'ยกเลิกการส่งข้อความนี้หรือไม่?',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      builder: (dialogContext) => AppDialog(
+        icon: Icons.delete_outline_rounded,
+        iconColor: AppDialog.errorColor,
+        title: 'ยกเลิกการส่งข้อความนี้หรือไม่?',
+        message: 'ข้อความนี้จะถูกลบออกจากห้องแชทสำหรับทุกคน',
+        actions: AppDialogActions(
+          cancelLabel: 'ยกเลิก',
+          onCancel: () => Navigator.of(dialogContext).pop(),
+          confirmLabel: 'ลบสำหรับทุกคน',
+          tone: AppDialogTone.danger,
+          onConfirm: () {
+            Navigator.of(dialogContext).pop();
+            onConfirm();
+          },
         ),
-        content: const Text(
-          'ข้อความนี้จะถูกลบออกจากห้องแชทสำหรับทุกคน',
-          style: TextStyle(fontSize: 14, color: Color(0xFF4A4D52)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text(
-              'ยกเลิก',
-              style: TextStyle(color: Color(0xFF6B7280)),
-            ),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-            ),
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              onConfirm();
-            },
-            child: const Text('ลบสำหรับทุกคน'),
-          ),
-        ],
       ),
     );
   }

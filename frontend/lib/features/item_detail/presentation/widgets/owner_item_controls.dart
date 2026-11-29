@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/core/widgets/app_dialog.dart';
 
 import '../../../../core/constants/colors.dart';
 
@@ -88,26 +89,22 @@ class OwnerItemDeleteButton extends StatelessWidget {
 }
 
 Future<bool> confirmItemDeletion(BuildContext context, String itemName) async {
-  return await showDialog<bool>(
+  return await showAppDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          scrollable: true,
-          title: const Text('ลบอุปกรณ์นี้?'),
-          content: Text('“$itemName” จะถูกลบอย่างถาวรและกู้คืนไม่ได้'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('ยกเลิก'),
-            ),
-            FilledButton(
-              key: const ValueKey('confirm-delete-item'),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFB9383D),
-              ),
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('ลบอุปกรณ์'),
-            ),
-          ],
+        builder: (dialogContext) => AppDialog(
+          icon: Icons.delete_outline_rounded,
+          iconColor: AppDialog.errorColor,
+          title: 'ลบอุปกรณ์นี้?',
+          message:
+              '“$itemName” รวมถึงประวัติการเช่าและรีวิวของอุปกรณ์นี้ จะถูกลบอย่างถาวรและกู้คืนไม่ได้',
+          actions: AppDialogActions(
+            cancelLabel: 'ยกเลิก',
+            onCancel: () => Navigator.pop(dialogContext, false),
+            confirmKey: const ValueKey('confirm-delete-item'),
+            confirmLabel: 'ลบอุปกรณ์',
+            tone: AppDialogTone.danger,
+            onConfirm: () => Navigator.pop(dialogContext, true),
+          ),
         ),
       ) ??
       false;
