@@ -216,17 +216,6 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
     }
   }
 
-  void _toggleLocationSharing() {
-    final tracking = _tracking;
-    if (tracking == null) return;
-    tracking.toggleSharing();
-    _showMapMessage(
-      tracking.state.sharing
-          ? 'แชร์ตำแหน่งให้${_isOwner ? 'ผู้เช่า' : 'ผู้ปล่อยเช่า'}แล้ว ระหว่างเปิดหน้านี้'
-          : 'หยุดแชร์ตำแหน่งแล้ว',
-    );
-  }
-
   void _showMapMessage(String message) {
     ScaffoldMessenger.of(
       context,
@@ -617,10 +606,8 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
                       LongdoMapView(
                         key: _map,
                         point: point,
-                        showLeftControls: !_isReturn,
                         preferThaiLabels: _isReturn,
                         waitForFirstFrame: _isReturn,
-                        collapseAttribution: _isReturn,
                         ownPosition: _tracking?.state.own,
                         peerPosition: switch (_tracking?.state.peer) {
                           final peer? => (
@@ -793,23 +780,6 @@ class _RentalHandoverPageState extends State<RentalHandoverPage> {
                 }
               },
       ),
-      if (_tracking case final tracking? when tracking.state.canShare)
-        MapControlButton(
-          circular: true,
-          icon: tracking.state.sharing
-              ? Icons.location_disabled_rounded
-              : Icons.share_location_rounded,
-          tooltip: tracking.state.sharing
-              ? 'หยุดแชร์ตำแหน่ง'
-              : 'แชร์ตำแหน่งให้${_isOwner ? 'ผู้เช่า' : 'ผู้ปล่อยเช่า'}',
-          backgroundColor: tracking.state.sharing
-              ? const Color(0xFF2563EB)
-              : Colors.white,
-          color: tracking.state.sharing
-              ? Colors.white
-              : const Color(0xFF334155),
-          onPressed: tracking.state.own == null ? null : _toggleLocationSharing,
-        ),
     ],
   );
 

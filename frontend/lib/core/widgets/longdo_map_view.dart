@@ -26,10 +26,8 @@ class LongdoMapView extends StatefulWidget {
     this.onReady,
     this.interactive = true,
     this.zoom = _defaultZoom,
-    this.showLeftControls = true,
     this.preferThaiLabels = false,
     this.waitForFirstFrame = false,
-    this.collapseAttribution = false,
     this.ownPosition,
     this.peerPosition,
   });
@@ -51,10 +49,8 @@ class LongdoMapView extends StatefulWidget {
   final ValueChanged<bool>? onReady;
   final bool interactive;
   final double zoom;
-  final bool showLeftControls;
   final bool preferThaiLabels;
   final bool waitForFirstFrame;
-  final bool collapseAttribution;
   final LatLng? ownPosition;
   final ({LatLng point, bool isOwner})? peerPosition;
 
@@ -108,10 +104,8 @@ class LongdoMapViewState extends State<LongdoMapView> {
         point == null && widget.onPointPicked == null ? 12.0 : widget.zoom,
         widget.onPointPicked != null,
         {
-          'showLeftControls': widget.showLeftControls,
           'preferThaiLabels': widget.preferThaiLabels,
           'waitForFirstFrame': widget.waitForFirstFrame,
-          'collapseAttribution': widget.collapseAttribution,
         },
       ]);
     } catch (_) {
@@ -330,16 +324,15 @@ class LongdoMapViewState extends State<LongdoMapView> {
         children: [
           if (controller != null)
             IgnorePointer(
-              ignoring:
-                  (!widget.interactive && !widget.collapseAttribution) ||
-                  (widget.waitForFirstFrame && !_ready),
+              ignoring: widget.waitForFirstFrame && !_ready,
               child: WebViewWidget(
                 key: ValueKey(controller),
                 controller: controller,
                 gestureRecognizers: {
                   if (widget.interactive)
                     Factory<EagerGestureRecognizer>(EagerGestureRecognizer.new)
-                  else if (widget.collapseAttribution)
+                  // แผนที่แบบดูอย่างเดียวยังรับการแตะเพื่อเปิดปุ่มเครดิต i ได้
+                  else
                     Factory<TapGestureRecognizer>(TapGestureRecognizer.new),
                 },
               ),
