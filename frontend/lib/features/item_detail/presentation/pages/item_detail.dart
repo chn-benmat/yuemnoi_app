@@ -37,6 +37,7 @@ import '../../domain/entities/related_item.dart';
 import '../bloc/item_detail_bloc.dart';
 import '../bloc/item_detail_event.dart';
 import '../bloc/item_detail_state.dart';
+import '../widgets/item_detail_rates.dart';
 import '../widgets/full_screen_image_viewer.dart';
 import '../widgets/item_complaint_dialog.dart';
 import '../widgets/review_content.dart';
@@ -1168,27 +1169,6 @@ class _DetailContent extends StatelessWidget {
   }
 }
 
-class _RentalPrice extends StatelessWidget {
-  const _RentalPrice({required this.item});
-
-  final ItemDetail item;
-
-  @override
-  Widget build(BuildContext context) => FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: Alignment.centerLeft,
-    child: Text(
-      '฿${NumberFormat.decimalPattern().format(item.price)}',
-      style: const TextStyle(
-        color: _DetailStyle.ink,
-        fontSize: 24,
-        height: 1.3,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
-}
-
 class _ChatActionBar extends StatelessWidget {
   const _ChatActionBar({
     required this.item,
@@ -1223,35 +1203,10 @@ class _ChatActionBar extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 560),
             child: Row(
               children: [
-                Expanded(
-                  flex: 4,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'ค่าเช่า / ${item.unitLabel}',
-                        style: const TextStyle(
-                          color: _DetailStyle.secondary,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      _RentalPrice(item: item),
-                      if (item.additionalDailyPrice case final dailyPrice?)
-                        Text(
-                          '฿${NumberFormat.decimalPattern().format(dailyPrice)} / วัน',
-                          style: const TextStyle(
-                            color: _DetailStyle.secondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+                // แสดงทุกเรตด้วยตัวเลขขนาดเท่ากันพร้อมป้ายหน่วย ให้เทียบราคาได้ในแวบเดียว
+                Expanded(child: ItemDetailRates(item: item)),
                 const SizedBox(width: 16),
                 Expanded(
-                  flex: 6,
                   child: SizedBox(
                     height: 54,
                     child: FilledButton(
