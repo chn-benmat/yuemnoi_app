@@ -38,8 +38,24 @@ class ResponseReviewService:
         # pipeline เดิมใช้ schema เดิมเสมอ skill pipeline ส่ง subclass ที่มี check request_understood เพิ่ม
         self.review_schema = review_schema
 
+    @staticmethod
+    def _normalize_rejection(review, fields):
+        """ทำให้ issue ของการปฏิเสธชี้ข้อความจริงในร่าง โดยคงการปฏิเสธและเหตุผลเดิมไว้ทุกข้อ
+
+        quote ที่ไม่ตรงใช้ข้อความทั้งฟิลด์แทน; ฟิลด์ที่ไม่มีจริงชี้ไปฟิลด์แรกที่ผู้ใช้เห็น (ปกติคือ /response)
+        """
+        if (review.semantic_pass and review.neutral_voice_pass) or not fields:
+            return review
+        fallback = "/response" if "/response" in fields else sorted(fields)[0]
+        fixed = []
+        for issue in review.issues:
+            path = issue.field_path if issue.field_path in fields else fallback
+            quote = issue.quoted_text if path == issue.field_path and issue.quoted_text in fields[path] else fields[path]
+            fixed.append(issue.model_copy(update={"field_path": path, "quoted_text": quote}))
+        return review.model_copy(update={"issues": fixed})
+
     async def execute(self, request, draft, writers, catalog, articles, web, *, recovery_request=None, catalog_summary=None,
-                      choice_evidence=None):
+                      choice_evidence=None, presentation=None, plan_context=None):
         if not writers or any(writer is None for writer in writers):
             raise GuidanceGenerationError("review_provenance_unavailable")
         data = draft.model_dump(mode="json")
@@ -62,17 +78,23 @@ class ResponseReviewService:
         request_data = request_evidence(request,self.context_limits)
         # ให้ผู้ตรวจอ่านข้อความผู้ใช้และคำตอบที่เลือกได้โดยไม่ต้องถอดพจนานุกรม
         def validate(review):
-            for assessment in review.assessments:
-                if any(path not in draft_paths for path in assessment.field_paths):
-                    raise PydanticCustomError('review_unknown_assessment_path','Assessment must reference an existing original draft field or collection')
+            if not (review.semantic_pass and review.neutral_voice_pass):
+                # การปฏิเสธไม่เผยแพร่อะไร ตำแหน่ง/quote ที่คลาดเคลื่อนจึงปรับทีหลังได้ ไม่ต้องทิ้งผลตรวจจนกลายเป็น 503
+                return
+            # pointer ใน assessment เป็นข้อมูลประกอบ (อาจอ้าง assistant_plan หรือหลักฐานอื่น) ไม่ใช้ตัดสินผล
+            # การอนุมัติยังต้องผ่านทุก check, ครอบคลุมทุกส่วนที่ผู้ใช้เห็น และ issue ต้องอ้างข้อความจริงในร่าง
             for issue in review.issues:
                 if issue.field_path not in fields or issue.quoted_text not in fields[issue.field_path]:
-                    raise PydanticCustomError("review_unknown_text_span", "Review issue must cite an exact draft span")
+                    raise PydanticCustomError("review_unknown_text_span", "Review issue must cite an exact draft span",
+                        {"provider_requirement": "Each issue field_path must point to a visible draft string and quoted_text must be copied verbatim as one contiguous substring of that string; when unsure, quote the whole string."})
             if review.semantic_pass and review.neutral_voice_pass:
                 if review.checks is None or not all(review.checks.model_dump().values()):
-                    raise PydanticCustomError('review_positive_requires_all_checks', 'An approval must assess all quality checks')
+                    raise PydanticCustomError('review_positive_requires_all_checks', 'An approval must assess all quality checks',
+                        {'provider_requirement': 'An approval needs every named assessment passed; if any assessment fails, '
+                            'mark it failed and report a matching issue.'})
                 if sorted(review.reviewed_surface_groups) != groups:
-                    raise PydanticCustomError('review_surface_coverage_incomplete', 'An approval must cover every visible surface group')
+                    raise PydanticCustomError('review_surface_coverage_incomplete', 'An approval must cover every visible surface group',
+                        {'provider_requirement': 'An approving review must list reviewed_surface_groups exactly as: ' + ', '.join(groups)})
         # ตรวจ pointer ทุกตำแหน่งกับ draft จริงหลัง decode แทน enum ขนาดใหญ่
         # เพื่อให้อ้างฟิลด์ย่อยได้โดยไม่ทำให้ schema กินงบทั้ง request
         schema = validated_schema(self.review_schema, validate)
@@ -83,13 +105,17 @@ class ResponseReviewService:
                 "assessment_field_paths": sorted('/' + name for name in VISIBLE_TEXT_SURFACES if name in data),
                 "issue_path_format": "Review only the current restored draft; request/history are evidence. Assessments cite applicable original fields or collections; issues cite exact original strings and spans. Pointers start at the draft root without /draft. Inspect every visible string, assessing prose and separately displayed questions together, including aliased copies. Give specific evidence for every check.",
                 **({'catalog_summary': catalog_summary} if catalog_summary is not None
-                   else {'catalog': catalog_evidence(catalog,draft)}),
+                   else {'catalog': catalog_evidence(catalog,draft,presentation)}),
                 "approved_articles": articles, "search_evidence": web,
                 # หลักฐานส่วนตัวของผู้ตรวจ: สินค้าที่แต่ละช้อยส์อ้าง ส่งเฉพาะเมื่อผู้เรียกให้มา prompt ของ monolith จึงเหมือนเดิม
                 **({'questionnaire_choice_evidence': choice_evidence} if choice_evidence is not None else {}),
+                # แผนของ assistant เป็นหลักฐานให้ตัดสิน completeness/followups ตามสิ่งที่รู้และไม่รู้จริง
+                # (request_understood ยังตัดสินอิสระว่าแผนตรงข้อความผู้ใช้หรือไม่) ส่งเฉพาะเมื่อผู้เรียกให้มา
+                **({'assistant_plan': plan_context} if plan_context is not None else {}),
             }, literal_paths=('/request', '/draft', '/draft_references')), ensure_ascii=False, separators=(",", ":")), schema=schema,
                 system_instruction=self.instruction, temperature=self.temperature)
             review = schema.model_validate(review.model_dump())
+            review = self._normalize_rejection(review, fields)
             record_diagnostic("review", provider=capture.provenance.provider if capture.provenance else None,
                 model=capture.provenance.model if capture.provenance else None, review=review.as_review().model_dump(mode="json"))
             if capture.provenance is None or capture.provenance in writers:

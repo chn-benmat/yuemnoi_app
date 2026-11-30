@@ -1,6 +1,7 @@
 """Internal response assessment; never a human-review certificate."""
 from typing import ClassVar, Literal
 from pydantic import ConfigDict, Field, model_validator
+from pydantic_core import PydanticCustomError
 from app.domain.entities.catalog_guidance import GuidanceModel
 
 
@@ -47,12 +48,19 @@ class ResponseReview(GuidanceModel):
     def consistent_verdict(self):
         semantic_issues = any(i.kind != "neutral_voice" for i in self.issues)
         voice_issues = any(i.kind == "neutral_voice" for i in self.issues)
-        if self.semantic_pass == semantic_issues or self.neutral_voice_pass == voice_issues:
-            raise ValueError("Review verdict must agree with cited issues")
+        # ขัดกันได้ทางเดียวที่อันตราย: "ผ่าน" ทั้งที่ยกปัญหาไว้ ส่วน "ไม่ผ่าน" โดยไม่ยก issue ยังเป็นการปฏิเสธที่มีเหตุผลใน assessment
+        if (self.semantic_pass and semantic_issues) or (self.neutral_voice_pass and voice_issues):
+            # บอกรอบสำรองว่าต้องแก้อย่างไร (ValueError เปล่าส่งได้แค่ value_error ที่ไม่บอกอะไร)
+            raise PydanticCustomError("review_verdict_disagrees_with_issues", "Review verdict must agree with cited issues",
+                {"provider_requirement": "Make assessments and issues agree: a failed assessment other than neutral_voice needs at least one "
+                 "non-neutral_voice issue, a failed neutral_voice assessment needs a neutral_voice issue, and when those assessments "
+                 "all pass list no issue of that kind."})
         if self.checks is not None:
             semantic = all(value for key, value in self.checks.model_dump().items() if key != 'neutral_voice')
-            if semantic != self.semantic_pass or self.checks.neutral_voice != self.neutral_voice_pass:
-                raise ValueError('Review checks must agree with the verdict')
+            if (self.semantic_pass and not semantic) or (self.neutral_voice_pass and not self.checks.neutral_voice):
+                raise PydanticCustomError('review_checks_disagree_with_verdict', 'Review checks must agree with the verdict',
+                    {'provider_requirement': 'Make every assessment passed value consistent with the cited issues; '
+                        'do not output derived verdict fields.'})
         return self
 
 
@@ -79,11 +87,13 @@ class NativeResponseReview(GuidanceModel):
 
     @property
     def semantic_pass(self):
-        return all(assessment.passed for assessment in self.assessments if assessment.check!='neutral_voice')
+        # ผ่านเมื่อทุก check ผ่านและไม่มี issue ยกไว้เท่านั้น ผลขัดกันจึงกลายเป็นการปฏิเสธ (ส่งไป repair) ไม่ใช่ 503
+        return (all(assessment.passed for assessment in self.assessments if assessment.check!='neutral_voice')
+                and not any(issue.kind != 'neutral_voice' for issue in self.issues))
 
     @property
     def neutral_voice_pass(self):
-        return self.checks.neutral_voice
+        return self.checks.neutral_voice and not any(issue.kind == 'neutral_voice' for issue in self.issues)
 
     def as_review(self):
         return ResponseReview(assessments=self.assessments,semantic_pass=self.semantic_pass,
@@ -111,10 +121,10 @@ class NamedAssessment(GuidanceModel):
 class NamedReviewAssessments(GuidanceModel):
     model_config = ConfigDict(populate_by_name=True)
     relevance: 'ApplicableAssessment' = Field(
-        description='Every segment must serve the actual user purpose. Approved facts do not justify unsolicited platform or implementation explanations.',
+        description='Every segment must serve the actual user purpose. Approved facts do not justify unsolicited platform or implementation explanations. A brief refusal of an out-of-scope request that offers rental or app help, or a short invitation for a message with no determinable purpose, is relevant.',
         json_schema_extra={'x-provider-description': True})
     completeness: 'ApplicableAssessment' = Field(
-        description='Assess prose and displayed questions together. An invitation need not repeat choices or known constraints; material unknowns may require clarification.',
+        description='Assess prose and displayed questions together. An invitation need not repeat choices or known constraints; material unknowns may require clarification. A correct refusal of an out-of-scope request is complete without doing the forbidden task. For a broad need, judge completeness against what the supplied catalog can rent: equipment the shop does not stock need not be listed when the draft says other needs are not available to rent here. A recommendation shows at most assistant_plan.max_items best-fitting items; it need not list every eligible item. With response_strategy ask, a questionnaire without recommendations is complete; with answer_without_questions, an answer without questions is complete.',
         json_schema_extra={'x-provider-description': True})
     neutral_voice: 'NeutralVoiceAssessment' = Field(alias='ungendered_speaker')
     choice_equivalence: NamedAssessment = Field(
@@ -127,7 +137,7 @@ class NamedReviewAssessments(GuidanceModel):
         description='Check original needs and selected answers across prose, questions and context. No repeated budget/purpose is required; reasking known needs is a defect.',
         json_schema_extra={'x-provider-description': True})
     followups: NamedAssessment = Field(
-        description='Ask only material unknowns. Inspect displayed questions; no prose repetition or needless followup for a complete answer is required.',
+        description='Ask only material unknowns. Inspect displayed questions; no prose repetition or needless followup for a complete answer is required. Asking the material unknowns in assistant_plan, or answering with the known facts when none remain or clarification was declined, both satisfy this check. response_strategy ask means only questions whose choices are backed by catalog items are asked; answer_without_questions means the catalog cannot offer distinguishing choices, so recommending the fitting items and saying what is not available is complete without questions.',
         json_schema_extra={'x-provider-description': True})
 
 
@@ -151,7 +161,7 @@ NativeResponseReview.model_rebuild()
 class SkillNamedReviewAssessments(NamedReviewAssessments):
     # แยกการตีความคำขอผิดออกจากข้อบกพร่องของข้อความ เพราะแก้ด้วยการเขียนใหม่อย่างเดียวไม่หาย
     request_understood: ApplicableAssessment = Field(
-        description='Pass only when the draft serves what the user actually asked in the current message and relevant history: the same goals, item or topic and constraints. Fail when the whole draft rests on a misreading of the request, such as a different goal kind or equipment.',
+        description='Pass only when the draft serves what the user actually asked in the current message and relevant history: the same goals, item or topic and constraints. Fail when the whole draft rests on a misreading of the request, such as a different goal kind or equipment. Correctly recognising an out-of-scope request and refusing it counts as understood, and so does serving a broad need with the catalog items that fit it. For a message with no determinable purpose, saying it is unclear and inviting the user to state the need counts as understood.',
         json_schema_extra={'x-provider-description': True})
 
 

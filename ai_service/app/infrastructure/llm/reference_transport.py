@@ -57,8 +57,15 @@ def encode_references(prompt, document):
         if isinstance(value,dict): return {key:encode(child) for key,child in value.items()}
         if isinstance(value,list): return [encode(child) for child in value]
         return value
+    def encode_schema(value, allowed=False):
+        # schema ใช้ handle เฉพาะในค่าที่อนุญาต (enum/const) ชื่อ property, required และคำอธิบายต้องคงเดิม
+        # ไม่งั้นรหัสที่บังเอิญตรงกับชื่อ property (เช่นแหล่งที่มา "context") ทำให้ schema เสียและ Groq ตอบ 400
+        if isinstance(value,str): return encode(value) if allowed else value
+        if isinstance(value,dict): return {key:encode_schema(child, key in ('enum','const')) for key,child in value.items()}
+        if isinstance(value,list): return [encode_schema(child, allowed) for child in value]
+        return value
     packed=compact_planning_input(encode(data), literal_paths=literal_paths)
-    return json.dumps(packed,ensure_ascii=False,separators=(',',':')),encode(document),{v:k for k,v in aliases.items()}
+    return json.dumps(packed,ensure_ascii=False,separators=(',',':')),encode_schema(document),{v:k for k,v in aliases.items()}
 
 
 def decode_references(value, aliases):

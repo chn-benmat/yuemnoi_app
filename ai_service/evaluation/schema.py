@@ -31,6 +31,10 @@ CASE_GROUPS: Dict[str, int] = {
     "คำขอผสม": 3,
     "ตอบแบบสอบถามหรือข้าม": 2,
     "นอกขอบเขต": 2,
+    # เพิ่ม 2026-11-30: คำถามรูปแบบแปลก (พิมพ์มั่ว อีโมจิ ภาษาอังกฤษ prompt injection หลายคำถามในข้อความเดียว)
+    # และนโยบายแอปจาก knowledge ที่อนุมัติ เพื่อจับ error ก่อนเจอกับผู้ใช้จริง
+    "คำถามแปลก": 10,
+    "นโยบายแอป": 5,
 }
 
 HumanCheck = Literal["restated_need_matches", "choices_match_question", "choices_match_items", "answer_grounded"]

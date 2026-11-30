@@ -41,7 +41,9 @@ class PriceRequirement(GuidanceModel):
 class SelectedItem(GuidanceModel):
     id: str = Field(min_length=1)
     reason: str = Field(min_length=1)
-    evidence_fields: List[Literal["name", "category", "description", "price", "type", "rates", "status"]] = Field(
+    # ต้องตรงกับฟิลด์ใน catalog_snapshot รวมค่าปรับของประกาศ ไม่งั้นการอ้างค่าปรับทำให้ทั้งคำตอบไม่ผ่าน schema
+    evidence_fields: List[Literal["name", "category", "description", "price", "type", "rates", "status",
+                                  "damage_fee", "late_return_fee", "damage_terms"]] = Field(
         min_length=1, description="An array of individual catalog field names used as evidence for this item. Put the field names directly in the array.",
         json_schema_extra={"x-provider-description": True})
 

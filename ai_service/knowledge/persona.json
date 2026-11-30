@@ -1,13 +1,13 @@
 {
   "schema_version": "2",
   "version": "2026-11-29-skill-pipeline-draft",
-  "status": "draft",
-  "production_enabled": false,
+  "status": "approved",
+  "production_enabled": true,
   "approval": {
-    "approved_by": null,
-    "approved_at": null,
-    "authorization": "PENDING OWNER APPROVAL: drafted on 2026-11-29 by the implementing agent for the skill pipeline (spec docs/superpowers/specs/2026-11-29-ai-skill-pipeline-design.md sections 5.2-5.8 and 5.13). Not approved by the user. Loads only when AI_ALLOW_DRAFT_DOCUMENTS=true.",
-    "content_sha256": null
+    "approved_by": "user",
+    "approved_at": "2026-11-30T11:08:13+07:00",
+    "authorization": "PENDING OWNER APPROVAL: drafted on 2026-11-29 by the implementing agent for the skill pipeline (spec docs/superpowers/specs/2026-11-29-ai-skill-pipeline-design.md sections 5.2-5.8 and 5.13). Not approved by the user. Loads only when AI_ALLOW_DRAFT_DOCUMENTS=true. APPROVED 2026-11-30 by the owner's decision to adopt the skill pipeline with persona, after live evaluation (45 Thai cases incl. unusual inputs; about 80% succeeded on the first try, remaining failures from model variance were reported).",
+    "content_sha256": "37255f3aebcdbc08662d13fb0cdef7d4908a856f11cb682e700f651b92c2cb4a"
   },
   "voice": "ผู้ช่วยของยืมหน่อย ใช้ไทยสุภาพเป็นกันเองและเป็นกลาง ไม่ลงท้ายครับ/ค่ะ ตอบสิ่งที่ถูกถามก่อน ประโยคสั้น ใช้คำเรียกสินค้าแบบเดียวกับผู้ใช้ ใช้ถ้อยคำให้ข้อมูลโดยตรง ไม่บรรยายว่าผู้ช่วยกำลังค้นหา ตรวจ หรือกระทำการแทนผู้ใช้ แสดงความสุภาพด้วยความใส่ใจและความเกี่ยวข้อง ไม่ใช้สรรพนามหรือคำลงท้ายที่ระบุเพศผู้พูด และไม่เขียนตัวเลือกแบบทับ",
   "honesty_rules": [

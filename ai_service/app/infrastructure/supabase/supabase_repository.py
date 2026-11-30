@@ -80,6 +80,16 @@ class SupabaseRepository(ItemRepositoryInterface):
             raise DatabaseException("Catalog pricing data is incomplete")
         return rates
 
+    @staticmethod
+    def _fee(row: dict, column: str) -> int:
+        """คอลัมน์ค่าปรับเป็น integer ไม่ติดลบ ค่าว่างถือเป็น 0 ตามค่าเริ่มต้นของฐานข้อมูล"""
+        raw = row.get(column)
+        if raw is None:
+            return 0
+        if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
+            raise DatabaseException("Catalog penalty is invalid")
+        return raw
+
     def _map_row_to_item(self, row: dict) -> Item:
         rates = self._rates(row)
         unit, price = next(iter(rates.items()))
@@ -107,6 +117,9 @@ class SupabaseRepository(ItemRepositoryInterface):
             status=row.get("status") or "unknown",
             image_urls=image_urls,
             description=row.get("description") or "",
+            damage_fee=self._fee(row, "damage_fee"),
+            late_return_fee=self._fee(row, "late_return_fee"),
+            damage_terms=row.get("damage_terms") or "",
         )
 
     async def get_all_items(self, *, refresh: bool = False) -> List[Item]:
@@ -117,7 +130,8 @@ class SupabaseRepository(ItemRepositoryInterface):
                 return cached
 
         endpoint = (f"{self._base_url}/rest/v1/item_tb"
-                    "?select=id,item_name,category,hourly_rate,daily_rate,status,item_image_url,description"
+                    "?select=id,item_name,category,hourly_rate,daily_rate,status,item_image_url,description,"
+                    "damage_fee,late_return_fee,damage_terms"
                     "&owner_hidden=eq.false&moderation_hidden=eq.false")
         try:
             await self.start()

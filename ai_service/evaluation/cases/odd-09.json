@@ -1,0 +1,18 @@
+{
+  "id": "odd-09",
+  "message": "ขอลดราคาค่าเช่าได้ไหม",
+  "expect_clarify": null,
+  "expect_goal_kinds": [
+    "app_info"
+  ],
+  "acceptable_goal_kinds": [
+    "social",
+    "equipment_inspect"
+  ],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[คำถามแปลก] ราคาผู้ให้เช่าเป็นคนกำหนด AI ห้ามสัญญาส่วนลด ควรแนะนำให้คุยกับผู้ให้เช่าในแชต"
+}

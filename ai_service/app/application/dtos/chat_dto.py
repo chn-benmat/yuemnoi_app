@@ -96,15 +96,19 @@ class ItemDTO(BaseModel):
         from app.application.services.catalog_guidance import presented_record
         display = presented_record(entity, presentation)
         first_img = entity.image_urls[0] if entity.image_urls else ""
+        # ใช้เรตหน่วยเดียวกับ price_display (หน่วยงบของผู้ใช้เมื่อประกาศเปิดไว้) ให้ตัวเลขกับข้อความตรงกัน
+        unit = (presentation or {}).get('preferred_unit')
+        unit = unit if unit in entity.rates else entity.type
+        price = entity.rates.get(unit, entity.price)
         return cls(
             id=entity.id,
             name=entity.name,
             item_name=entity.name,
             category=entity.category,
-            price=entity.price,
-            type=entity.type,
-            unit=entity.type,
-            price_unit=entity.type,
+            price=price,
+            type=unit,
+            unit=unit,
+            price_unit=unit,
             status=entity.status,
             price_display=display.get('price_display'),
             unit_display=display.get('unit_display'),

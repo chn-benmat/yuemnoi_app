@@ -55,7 +55,9 @@ class UnderstandSkill(LLMSkill[SkillContext, Understanding]):
                 # อ้างได้เฉพาะข้อความของคำขอนี้ ป้องกันการแต่งที่มาหรืออ้างรหัสสินค้าเป็นคำพูดผู้ใช้
                 raise PydanticCustomError("understand_unknown_source_message", "Fact cites an unknown message ID")
         if not set(output.categories) <= set(ctx.categories):
-            raise PydanticCustomError("understand_unknown_category", "Category is not in the catalog")
+            raise PydanticCustomError("understand_unknown_category", "Category is not in the catalog",
+                {"provider_requirement": "categories must be copied exactly from the supplied catalog categories ("
+                                         + ", ".join(ctx.categories) + ") or left empty when none fits."})
         if any(goal.kind == "external_knowledge" for goal in output.goals) and not (output.search_query or "").strip():
             raise PydanticCustomError("understand_external_goal_requires_search_query",
                                       "External knowledge goal requires a search query")
@@ -66,4 +68,7 @@ class UnderstandSkill(LLMSkill[SkillContext, Understanding]):
         known = {fact.dimension for fact in [*output.known_facts, *output.constraints]}
         if known & {unknown.dimension for unknown in output.material_unknowns}:
             raise PydanticCustomError("understand_dimension_both_known_and_unknown",
-                                      "A dimension cannot be both known and unknown")
+                                      "A dimension cannot be both known and unknown",
+                {"provider_requirement": "Use different dimension names for known facts and material unknowns. When only "
+                                         "part of something is unknown (for example the budget amount is known but its "
+                                         "period is not), name the unknown part separately, such as budget_period."})

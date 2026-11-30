@@ -274,7 +274,7 @@ async def test_converse_rejects_ids():
         with pytest.raises(ValidationError) as error:
             _loose(skill, inputs).model_validate({"answer": "สวัสดี", field: ["x"]})
         assert f"answer_unexpected_{field}" in _error_types(error.value)
-    llm = FakeLLM([SkillAnswer(answer="สวัสดีครับ", suggested_replies=["อยากเช่ากล้อง"])])
+    llm = FakeLLM([SkillAnswer(answer="สวัสดี", suggested_replies=["อยากเช่ากล้อง"])])
     result = await ConverseSkill(llm, StubDocs(), 0.1).run(inputs)
     prompt = json.loads(llm.calls[0]["prompt"])
     assert llm.calls[0]["stage"] == "evidence" and llm.calls[0]["system_instruction"] == "instruction:converse"
@@ -336,10 +336,10 @@ def _token_cases():
 def test_non_catalog_skills_reject_raw_item_tokens(name, field):
     skill, inputs = _token_cases()[name]
     token = "ดู {{item:i1:name}}"
-    value = {"answer": token} if field == "answer" else {"answer": "สวัสดีครับ", "suggested_replies": [token]}
+    value = {"answer": token} if field == "answer" else {"answer": "สวัสดี", "suggested_replies": [token]}
     for schema in (skill.request(inputs).schema, _loose(skill, inputs)):
         with pytest.raises(ValidationError) as error:
             schema.model_validate(value)
         assert "answer_item_token_without_catalog" in _error_types(error.value)
     # ข้อความปกติยังผ่าน
-    skill.request(inputs).schema.model_validate({"answer": "สวัสดีครับ", "suggested_replies": ["อยากเช่ากล้อง"]})
+    skill.request(inputs).schema.model_validate({"answer": "สวัสดี", "suggested_replies": ["อยากเช่ากล้อง"]})

@@ -77,6 +77,10 @@ class _Plan:
     # snapshot คลังที่ใช้คัดผู้สมัคร (None เมื่อ turn นี้ไม่มีงานคลัง) ใช้ตรวจ catalog_changed หลัง review
     snapshot: list | None = None
     candidates: list = field(default_factory=list)
+    # ชุดผู้สมัครต่อโหมดที่คัดแล้ว ใช้ซ้ำเมื่อเปลี่ยนจากถามกลับไปตอบ โดยไม่อ่านคลังหรือ shortlist ใหม่
+    sets: dict = field(default_factory=dict)
+    # True เมื่อมีมิติที่ยังไม่รู้แต่ถามด้วยช้อยส์ที่อ้างสินค้าจริงไม่ได้ จึงตอบจากผู้สมัครที่มีแทน
+    clarify_dropped: bool = False
 
 
 class SkillPipelineUseCase:
@@ -125,7 +129,7 @@ class SkillPipelineUseCase:
             plan = await self._plan(turn, understood.output, ensure=self._ensure_initial)
             # ตรวจงบ logical call ก่อนเขียนรอบแรก: ขั้นสุดท้ายทุกชิ้น + review ต้องพอ ไม่งั้นเสีย token เปล่า
             self._ensure_initial(len(plan.steps) + _REVIEW_CALLS)
-            outcomes = await self._run(plan.steps)
+            plan, outcomes = await self._run_initial(turn, plan)
             draft = self._assemble(turn, plan, outcomes)
             try:
                 await self._review(turn, plan, draft, outcomes, recovery=True)
@@ -178,7 +182,36 @@ class SkillPipelineUseCase:
             sets[key] = value
         return snapshot, sets
 
-    async def _plan(self, turn: _Turn, u: Understanding, *, stage=None, ensure=None) -> _Plan:
+    async def _run_initial(self, turn: _Turn, plan: _Plan, feedback=None, stage=None, ensure=None):
+        """รันขั้นสุดท้ายรอบแรก ถ้า Clarify ทำแบบสอบถามที่อ้างสินค้าจริงไม่ได้ ให้ตอบจากข้อมูลที่มีแทน
+
+        - Clarify รายงานว่าไม่มีผู้สมัครที่ตรงชนิดที่ขอ (เช่นขอรถตู้ในคลังที่ไม่มีรถ) -> ตอบตามจริงว่าไม่มี
+        - Clarify ล้มเพราะ structured output ไม่ผ่านทั้งสองโมเดล -> ตอบโดยไม่ถามกลับ แทนการคืน 503
+        ความล้มเหลวอื่น (โควตา เวลา provider ล่ม) ยังส่งต่อตามจริง ไม่ถูกกลบ
+        """
+        # ใช้ทั้งรอบแรกและรอบแก้: Clarify ในรอบแก้ก็รายงาน "ไม่มีผู้สมัครที่ตรง" หรือล้มได้เหมือนกัน
+        ensure = ensure or self._ensure_initial
+        clarifying = any(step.kind == "clarify" for step in plan.steps)
+        try:
+            outcomes = await self._run(plan.steps, feedback, stage=stage)
+        except AllLLMProvidersExhaustedException as error:
+            if not clarifying or error.code != "structured_output_invalid":
+                raise
+            return await self._answer_without_clarify(turn, plan, stage, ensure)
+        clarify = next((outcome for outcome in outcomes if outcome.step.kind == "clarify"), None)
+        if clarify is not None and clarify.result.output.no_candidate_fits:
+            return await self._answer_without_clarify(turn, plan, stage, ensure)
+        return plan, outcomes
+
+    async def _answer_without_clarify(self, turn: _Turn, plan: _Plan, stage=None, ensure=None):
+        plan = await self._plan(turn, plan.understanding, allow_clarify=False, reuse=plan)
+        plan.clarify_dropped = True
+        (ensure or self._ensure_initial)(len(plan.steps) + _REVIEW_CALLS)
+        # feedback ของ review อ้างแบบสอบถามเดิม ไม่เกี่ยวกับคำตอบใหม่ จึงไม่ส่งต่อ
+        return plan, await self._run(plan.steps, stage=stage)
+
+    async def _plan(self, turn: _Turn, u: Understanding, *, stage=None, ensure=None,
+                    allow_clarify: bool = True, reuse: _Plan | None = None) -> _Plan:
         flow = select_flow(u)
         if self._guard:
             self._guard.select_flow(flow)
@@ -192,12 +225,18 @@ class SkillPipelineUseCase:
             return self._retrieve(turn, u, selections, stage=stage, ensure=ensure)
         plan = _Plan(u, flow, [])
         sets = {}
+        if reuse is not None:
+            # เปลี่ยนจากถามกลับเป็นตอบ ใช้ผู้สมัคร/ผลค้นเดิม ไม่เสีย I/O และ shortlist ซ้ำ
+            plan.snapshot, sets, plan.search = reuse.snapshot, reuse.sets, reuse.search
+            equipment_retrieved = True
+        else:
+            equipment_retrieved = False
         # ค้นเว็บเป็น task คู่ขนานกับการอ่านคลัง เพราะไม่ขึ้นต่อกันและเป็นงานที่รอ I/O นานที่สุดของ turn
         # ใช้ task แทน gather เพื่อยกเลิกได้เมื่อฝั่งคลังล้ม (เช่นงบไม่พอ shortlist) ไม่ให้ค้นค้างโดยไม่มีใครรอผล
         searching = (asyncio.create_task(self._search.search(u.search_query, self._runtime.search.max_results))
-                     if external else None)
+                     if external and not equipment_retrieved else None)
         try:
-            if equipment:
+            if equipment and not equipment_retrieved:
                 plan.snapshot, sets = await retrieving()
             if searching is not None:
                 plan.search = await searching
@@ -207,10 +246,13 @@ class SkillPipelineUseCase:
                     searching.cancel()
                 await asyncio.gather(searching, return_exceptions=True)
         # Clarify ช่วยเลือกสินค้า จึงใช้ชุดที่กรองแล้วเมื่อมีงานเลือก ช้อยส์จะไม่อ้างสินค้าที่ไม่ว่าง/เกินงบ
+        plan.sets = sets
         plan.candidates, records = (sets.get(True) or sets.get(False)) if sets else ([], [])
 
         clarify = None
-        if equipment:
+        # ถามกลับเฉพาะงานเลือกสินค้า: ถามสเปกหรือเปรียบเทียบรายการที่ระบุชื่อแล้วไม่มีอะไรให้เลือก
+        # (ตัดสินจากชนิด goal ที่ Understand ตีความ ไม่ใช่จากคำในข้อความ)
+        if allow_clarify and "equipment_select" in equipment:
             request = turn.request
             # คำตอบและการตอบครบของชุดคำถามก่อนผูกกับเป้าหมายเดิม เมื่อ Understand ตีความว่าเปลี่ยนเป้าหมาย
             # เป้าหมายใหม่ต้องถามมิติที่ยังไม่รู้ของตัวเองได้ (parity กับ decision.topic_changed ของ monolith)
@@ -220,7 +262,7 @@ class SkillPipelineUseCase:
             completed = request.questionnaire_complete and not u.topic_changed
             declined = u.clarification_declined or completed or request.questionnaire_skipped
             if not declined and self._clarify.should_run(inputs):
-                clarify = FinalStep("clarify", equipment[0], self._clarify, inputs)
+                clarify = FinalStep("clarify", "equipment_select", self._clarify, inputs)
         knowledge = turn.knowledge
         for kind in kinds:
             match kind:
@@ -234,7 +276,9 @@ class SkillPipelineUseCase:
                         understanding=u, mode=_CATALOG_MODES[kind], candidates=step_records,
                         # คำถามผสมคลัง + ความรู้ภายนอกตอบรวมในคำตอบเดียวพร้อมอ้างแหล่งเว็บ
                         search=plan.search, max_items=self._policy.max_items,
-                        presentation=self._interpretation["catalog_presentation"], items=step_items)))
+                        presentation=self._presentation(u, step_items), items=step_items,
+                        app_answered_separately="app_info" in kinds,
+                        answer_web_part=external and bool(web_sources(plan.search)))))
                 case "external_knowledge":
                     if equipment and clarify is None:
                         continue
@@ -248,6 +292,13 @@ class SkillPipelineUseCase:
                     if not any(step.kind == "converse" for step in plan.steps):
                         plan.steps.append(FinalStep("converse", kind, self._converse, u))
         return plan
+
+    def _presentation(self, u: Understanding, items) -> dict:
+        """ราคาที่แสดงใช้หน่วยงบที่ผู้ใช้ระบุเมื่อคลังมีหน่วยนั้น (กติกาเดียวกับ monolith) ไม่งั้นใช้เรตหลัก"""
+        presentation = self._interpretation["catalog_presentation"]
+        offered = set().union(*(item.units for item in items)) if items else set()
+        unit = next((unit for unit in (u.budget.units if u.budget else []) if unit in offered), None)
+        return {**presentation, "preferred_unit": unit} if unit else presentation
 
     @staticmethod
     def _with_open_budget(u: Understanding, snapshot) -> Understanding:
@@ -291,7 +342,7 @@ class SkillPipelineUseCase:
     def _assemble(self, turn: _Turn, plan: _Plan, outcomes: list[StepOutcome]) -> ChatResponseDTO:
         return assemble_response(session_id=turn.session_id, understanding=plan.understanding, flow=plan.flow,
                                  outcomes=outcomes, articles={a.id: a for a in turn.knowledge.articles},
-                                 search=plan.search, presentation=self._interpretation["catalog_presentation"],
+                                 search=plan.search, presentation=self._presentation(plan.understanding, plan.snapshot or []),
                                  unavailable_notice=self._interpretation["unavailable_notice"])
 
     async def _review(self, turn: _Turn, plan: _Plan, draft, outcomes: list[StepOutcome], *, recovery: bool):
@@ -316,8 +367,47 @@ class SkillPipelineUseCase:
         # ช้อยส์ใน DTO ไม่มี supporting_item_ids ส่งแผนที่ช้อยส์ -> สินค้าเป็นหลักฐานส่วนตัวให้ผู้ตรวจตรวจตามเกณฑ์ Clarify
         clarify = next((o for o in outcomes if o.step.kind == "clarify"), None)
         choices = choice_support(clarify.result.output.questions, draft.questions) if clarify else None
-        await service.execute(turn.request, draft, writers, catalog, articles, web,
-                              recovery_request=recovery_request, choice_evidence=choices, **scope)
+        u = plan.understanding
+        # unknown มีความหมายเฉพาะงานช่วยเลือก (inspect/compare/แอป ไม่มีอะไรให้ถามกลับ) จึงส่งให้ผู้ตรวจเฉพาะกรณีนั้น
+        selecting = any(goal.kind == "equipment_select" for goal in u.goals)
+        unknowns = [unknown.dimension for unknown in u.material_unknowns] if selecting else []
+        asking = any(step.kind == "clarify" for step in plan.steps)
+        # ไม่ถามทั้งที่ยังมี unknown: ถามด้วยช้อยส์ที่อ้างของจริงไม่ได้ (ผู้สมัครน้อย/ไม่ตรง) จึงตอบจากของที่มีโดยตั้งใจ
+        unasked = not asking and (plan.clarify_dropped or (unknowns and not u.clarification_declined))
+        plan_context = {"restated_need": u.restated_need,
+                        "known_facts": [{"dimension": f.dimension, "value": f.value} for f in [*u.known_facts, *u.constraints]],
+                        "material_unknowns": unknowns,
+                        "clarification_declined": u.clarification_declined, "max_items": self._policy.max_items,
+                        "catalog_is_the_whole_shop": plan.snapshot is not None,
+                        # บอกผู้ตรวจว่าทำไมจึงถามหรือไม่ถาม: ถามได้เฉพาะคำถามที่มีสินค้าจริงรองรับช้อยส์
+                        "response_strategy": ("ask" if asking else "answer_without_questions" if unasked else "answer")}
+        try:
+            await service.execute(turn.request, draft, writers, catalog, articles, web, plan_context=plan_context,
+                                  recovery_request=recovery_request, choice_evidence=choices, **scope)
+        except GuidanceGenerationError as rejection:
+            if not self._social_rejection_is_tolerable(plan, rejection):
+                raise
+
+    # เกณฑ์ที่ใช้กับคำทักทาย/ข้อความไม่ชัดไม่ได้ (คำตอบสั้นเชิงสังคมไม่มีอะไรต้อง "ครบ" หรือถามต่อ)
+    # request_understood ยังปัดตกเสมอ: เป็นด่านที่จับกรณี Understand ตีความคำขอเช่าผิดเป็นคำทักทาย
+    _SOCIAL_TOLERATED_CHECKS = frozenset({"relevance", "completeness", "followups", "context", "choice_equivalence"})
+
+    def _social_rejection_is_tolerable(self, plan: _Plan, rejection: GuidanceGenerationError) -> bool:
+        """เจ้าของกำหนด (2026-11-30) ว่าคำตอบทักทายไม่ต้องถูกปัดตกด้วยเกณฑ์ความครบถ้วน
+
+        ยังผ่าน review อิสระทุกครั้ง และยังปัดตกเมื่อใช้น้ำเสียงระบุเพศหรืออ้างข้อเท็จจริง (grounding)
+        ใช้เฉพาะ turn ที่มีแต่ goal social ส่วนงานสินค้า แอป และการปฏิเสธยังใช้เกณฑ์เต็ม
+        """
+        if rejection.code != "response_quality_rejected":
+            return False
+        if {goal.kind for goal in plan.understanding.goals} != {"social"}:
+            return False
+        if any(step.kind != "converse" for step in plan.steps):
+            return False
+        review = getattr(rejection, "review", None) or {}
+        failed = {a.get("check") for a in review.get("assessments", []) if not a.get("passed")}
+        issue_kinds = {issue.get("kind") for issue in review.get("issues", [])}
+        return failed <= self._SOCIAL_TOLERATED_CHECKS and not issue_kinds & {"neutral_voice", "grounding"}
 
     def _ensure_initial(self, needed: int) -> None:
         remaining = self._guard.remaining_logical_calls() if self._guard else None
@@ -355,7 +445,8 @@ class SkillPipelineUseCase:
             feedback = None
         else:
             self._ensure_budget(len(plan.steps) + _REVIEW_CALLS, rejection)
-        outcomes = await self._run(plan.steps, feedback, stage="repair")
+        plan, outcomes = await self._run_initial(turn, plan, feedback, stage="repair",
+                                                 ensure=lambda needed: self._ensure_budget(needed, rejection))
         draft = self._assemble(turn, plan, outcomes)
         # repair ได้ 1 รอบ ตรวจใหม่ครั้งเดียวโดยผู้ตรวจที่ไม่ใช่ผู้แก้ ถ้าไม่ผ่านให้ error ส่งต่อออกไป
         await self._review(turn, plan, draft, outcomes, recovery=False)

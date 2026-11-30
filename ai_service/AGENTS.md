@@ -24,7 +24,7 @@
 - รักษา Groq provider และ writer/reviewer ที่เป็นอิสระตาม runtime ปัจจุบัน อ้าง configuration แทนการฝังชื่อโมเดล ค่าใช้จ่าย หรือสิทธิ์ใช้จ่ายจากการอนุมัติในอดีต
 - `knowledge/interpretation_policy.json` และ `knowledge/app_knowledge.json` มีการตรวจ schema/digest ให้ใช้ workflow ในโค้ดที่เกี่ยวข้องและตรวจความถูกต้องก่อน restart; การแก้ runtime/policy ต้อง restart จึงนำค่ามาใช้
 - รักษาประวัติ quota ใน `.state/` ระหว่างการตรวจงาน การล้าง ledger ทำให้การนับการใช้งานคลาดเคลื่อน
-- เผยแพร่คำตอบหลัง validation และ independent review สำเร็จเท่านั้น SSE ส่ง progress/status ก่อน แล้วส่งคำตอบที่ผ่านตรวจเป็น `ready` ตามด้วย `metadata`, `delta`, `done`; ตรวจ implementation จริงก่อนเปลี่ยน event contract
+- เผยแพร่คำตอบหลัง validation และ independent review สำเร็จเท่านั้น ยกเว้นข้อเดียวที่เจ้าของกำหนด (2026-11-30): turn ที่มีแต่ goal `social` (ทักทาย ขอบคุณ ข้อความไม่ชัด) ยังต้องผ่าน review แต่ไม่ปัดตกด้วยเกณฑ์ relevance/completeness/followups/context/choice_equivalence; ยังปัดตกเมื่อน้ำเสียงระบุเพศ อ้างข้อเท็จจริง (grounding) หรือ request_understood ไม่ผ่าน (`SkillPipelineUseCase._social_rejection_is_tolerable`) SSE ส่ง progress/status ก่อน แล้วส่งคำตอบที่ผ่านตรวจเป็น `ready` ตามด้วย `metadata`, `delta`, `done`; ตรวจ implementation จริงก่อนเปลี่ยน event contract
 - เมื่อแก้ API/SSE หรือ `config/chat_client_runtime.json` ให้ตรวจผลต่อ `../backend/` และ `../frontend/` รวมถึง error, timeout และการยกเลิกคำขอ
 - เก็บ API keys และ internal service key ใน env ฝั่ง server ปกปิด credentials และข้อความ/ข้อมูลส่วนบุคคลใน diagnostics
 

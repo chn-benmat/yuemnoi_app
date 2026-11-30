@@ -30,7 +30,8 @@ def runtime_dict():
 
 def test_runtime_accepts_skill_pipeline_sections(runtime_dict):
     doc = RuntimeDocument.model_validate(runtime_dict)
-    assert doc.pipeline == "monolith"
+    # เจ้าของเลือกใช้ skill pipeline + persona เมื่อ 2026-11-30 หลังประเมินจริง
+    assert doc.pipeline == "skills"
     assert doc.retrieve.max_candidates == 25 and doc.retrieve.description_characters == 600
     # เจ้าของอาจลด depth เป็น basic ก่อนอนุมัติได้ (ดู README) จึงตรวจเพียงว่าเป็นค่าที่รองรับ
     assert doc.search.depth in ("basic", "advanced") and doc.search.max_results == 5

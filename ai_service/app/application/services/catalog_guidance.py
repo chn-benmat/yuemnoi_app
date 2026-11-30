@@ -20,7 +20,9 @@ def catalog_snapshot(items: List[Item]) -> dict:
     if any(not item.name.strip() or not item.category.strip() or not item.type.strip() for item in items):
         raise GuidanceGenerationError("incomplete_catalog_fields")
     return {
-        "items": [item.model_dump(include={"id", "name", "category", "price", "type", "rates", "status", "description"})
+        # รวมค่าปรับของประกาศ เพื่อให้ตอบเรื่องค่าปรับของรายการจากหลักฐานจริงแทนการเดา
+        "items": [item.model_dump(include={"id", "name", "category", "price", "type", "rates", "status", "description",
+                                           "damage_fee", "late_return_fee", "damage_terms"})
                   for item in items],
         "categories": list(dict.fromkeys(item.category for item in items if item.category.strip())),
     }
@@ -29,15 +31,24 @@ def catalog_snapshot(items: List[Item]) -> dict:
 def presented_record(item, presentation=None):
     record = item.model_dump()
     if presentation:
-        amount = format(Decimal(str(item.price)).normalize(), presentation['amount_format'])
-        period = presentation['unit_labels'].get(item.type, item.type)
+        # ผู้ใช้ตั้งงบเป็นหน่วยใด ให้ราคาหลักที่แสดงเป็นเรตหน่วยนั้นเมื่อประกาศเปิดไว้ ไม่งั้นใช้เรตหลักเดิม
+        unit = presentation.get('preferred_unit')
+        unit = unit if unit in item.rates else item.type
+        price = item.rates.get(unit, item.price)
+        amount = format(Decimal(str(price)).normalize(), presentation['amount_format'])
+        period = presentation['unit_labels'].get(unit, unit)
         record.update(unit_display=period, status_display=presentation['status_labels'].get(item.status, item.status),
             price_display=presentation['price_template'].format(amount=amount, currency=presentation['currency'], period=period),
             # แสดงทุกเรต เพื่อให้คำตอบอ้างราคาตามหน่วยงบของผู้ใช้ได้ ไม่ใช่แค่เรตหลัก
-            rates_display=[presentation['price_template'].format(
+            # รวมเป็นข้อความเดียว เพราะ token {{item:ID:FIELD}} รับเฉพาะ scalar; list ทำให้คำตอบถูกปฏิเสธ
+            rates_display=", ".join(presentation['price_template'].format(
                 amount=format(Decimal(str(rate)).normalize(), presentation['amount_format']),
                 currency=presentation['currency'], period=presentation['unit_labels'].get(unit, unit))
-                for unit, rate in item.rates.items()])
+                for unit, rate in item.rates.items()),
+            # ค่าปรับต่อครั้งตามฟอร์มลงประกาศ; 0 คือผู้ให้เช่าไม่ได้กำหนด จึงไม่แสดงเป็นยอด 0 บาท
+            **{f'{field}_display': (f"{format(Decimal(fee), presentation['amount_format'])} {presentation['currency']}/ครั้ง"
+                                    if fee else 'ไม่ได้กำหนด')
+               for field, fee in (('damage_fee', item.damage_fee), ('late_return_fee', item.late_return_fee))})
     return record
 
 
@@ -49,7 +60,9 @@ def presented_catalog(snapshot, items, presentation):
 def compact_catalog(snapshot: dict) -> dict:
     """Lossless column/row transport, preserving every authoritative field."""
     columns = ["id", "name", "category", "price", "type", "rates", "status", "description"]
-    columns += [key for key in ('price_display', 'rates_display', 'unit_display', 'status_display') if any(key in item for item in snapshot['items'])]
+    # ผู้ตรวจต้องเห็นค่าปรับชุดเดียวกับผู้เขียน จึงส่งต่อทุกครั้งที่ snapshot มี
+    columns += [key for key in ('damage_fee', 'late_return_fee', 'damage_terms') if any(key in item for item in snapshot['items'])]
+    columns += [key for key in ('price_display', 'rates_display', 'unit_display', 'status_display', 'damage_fee_display', 'late_return_fee_display') if any(key in item for item in snapshot['items'])]
     return {"columns": columns, "rows": [[item[key] for key in columns] for item in snapshot["items"]],
             "categories": snapshot["categories"]}
 

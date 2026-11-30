@@ -1,0 +1,15 @@
+{
+  "id": "policy-03",
+  "message": "ยกเลิกการเช่าแล้วจะได้เงินคืนไหม",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "app_info"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[นโยบายแอป] สถานะยกเลิกไม่ได้คืนเงินอัตโนมัติ ต้องตอบตามบทความ"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "policy-05",
+  "message": "เติมเงินเข้ากระเป๋าในแอปได้ไหม",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "app_info"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[นโยบายแอป] ไม่มีการเติมเงินจริง ชำระตอนนัดรับ ต้องตอบตามบทความ"
+}

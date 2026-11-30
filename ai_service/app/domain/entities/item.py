@@ -14,6 +14,10 @@ class Item(BaseModel):
     status: str = "available"
     image_urls: List[str] = Field(default_factory=list)
     description: str = ""
+    # ค่าปรับต่อครั้งที่ผู้ให้เช่ากำหนดในประกาศ (0 = ไม่มี) ใช้ตอบเรื่องค่าปรับจากข้อมูลจริงของรายการ
+    damage_fee: int = Field(default=0, ge=0)
+    late_return_fee: int = Field(default=0, ge=0)
+    damage_terms: str = ""
 
     @model_validator(mode="after")
     def _primary_rate_is_listed(self):
