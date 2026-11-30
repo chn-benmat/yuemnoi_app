@@ -70,7 +70,7 @@
       "properties": {
         "relevance": {
           "$ref": "#/$defs/ApplicableAssessment",
-          "description": "Every segment must serve the actual user purpose. Approved facts do not justify unsolicited platform or implementation explanations. A brief refusal of an out-of-scope request that offers rental or app help, or a short invitation for a message with no determinable purpose, is relevant.",
+          "description": "Every segment must serve the actual user purpose. Approved facts do not justify unsolicited platform or implementation explanations. A brief refusal of an out-of-scope request that offers rental or app help, or a short invitation for a message with no determinable purpose, is relevant. In a no-match answer, related catalog items clearly labelled as alternatives that are not the requested kind are relevant.",
           "x-provider-description": true
         },
         "completeness": {

@@ -52,9 +52,53 @@ def test_thai_with_latin_brand_names_and_symbols_passes():
     reject_foreign_script(SkillAnswer(answer="MacBook Pro ราคา 500 บาท/ชั่วโมง → ดูรายละเอียด 😊 ISO 3200"))
 
 
-@pytest.mark.parametrize("text", ["ควรพกน้ำ (อ้างอิงจาก web:0, web:1)", "ข้อมูลจากแหล่ง{{web:0}}"])
-def test_internal_source_ids_never_reach_the_user(text):
-    # รหัสแหล่งอ้างอิงต้องอยู่ใน search_ids แอปแสดงลิงก์แหล่งที่มาเอง ข้อความดิบแบบนี้เคยหลุดถึงผู้ใช้
-    from app.application.skills.answer import reject_internal_references
-    with pytest.raises(PydanticCustomError):
-        reject_internal_references(SkillAnswer(answer=text))
+@pytest.mark.parametrize("text,expected", [
+    ("ควรพกน้ำ (อ้างอิงจาก web:0, web:1)", "ควรพกน้ำ"),
+    ("ข้อมูลจากแหล่ง{{web:0}} ควรพกไฟฉาย", "ข้อมูลจากแหล่ง ควรพกไฟฉาย"),
+    ("ตั้ง ISO 3200 (web:2) และ f/2.8 web:3", "ตั้ง ISO 3200 และ f/2.8"),
+])
+def test_inline_source_markers_are_removed_from_user_text(text, expected):
+    # โมเดลมักอ้างแหล่งแบบ web:N ในข้อความ การปฏิเสธทำให้ทั้ง turn ล้ม จึงลบตอนประกอบคำตอบแทน ลิงก์จริงมาจาก search_ids
+    from app.application.skills.answer import strip_internal_references
+    assert strip_internal_references(text) == expected
+
+
+def _inputs(categories, items):
+    from app.application.skills.catalog_answer import CatalogAnswerInput
+    from app.domain.entities.candidate import candidate_record
+    from app.domain.entities.understanding import Goal, Understanding
+    u = Understanding(restated_need="อยากเช่ากล้อง", goals=[Goal(kind="equipment_select", target="กล้อง")],
+                      known_facts=[], constraints=[], material_unknowns=[], ambiguity=[], categories=list(categories),
+                      budget=None, search_query=None, clarification_declined=False, topic_changed=False)
+    return CatalogAnswerInput(understanding=u, mode="recommend", candidates=[candidate_record(i, 600) for i in items],
+                              search=None, max_items=3, items=items,
+                              presentation={"currency": "บาท", "amount_format": ",f", "price_template": "{amount} {currency}ต่อ{period}",
+                                            "unit_labels": {}, "status_labels": {}})
+
+
+def _catalog():
+    from tests.fakes.fixtures import make_item
+    light = make_item("l1", category="กล้อง").model_copy(update={"name": "ไฟจัดแสง"})
+    bag = make_item("b1", category="อื่น ๆ").model_copy(update={"name": "กระเป๋าเดินทาง"})
+    return light, bag
+
+
+def test_no_match_may_suggest_items_from_the_requested_category():
+    from app.application.skills.catalog_answer import CatalogAnswerSkill
+    light, bag = _catalog()
+    inputs = _inputs(["กล้อง"], [light, bag])
+    assert inputs.alternative_ids == ("l1",)
+    CatalogAnswerSkill(None, None, 0.1).validate(
+        SkillAnswer(answer="ยังไม่มีกล้อง ในหมวดเดียวกันมี {{item:l1:name}} ซึ่งไม่ใช่กล้อง"), inputs)
+
+
+@pytest.mark.parametrize("text", ["ไม่มีรถตู้ แต่มี {{item:b1:name}} ช่วยขนของ", "ไม่มีรถตู้ แต่มีกระเป๋าเดินทางช่วยขนของ"])
+def test_no_match_cannot_stretch_to_unrelated_items(text):
+    # ขอรถตู้ (ไม่มีหมวดที่ตรง) เคยถูกแนะนำกระเป๋าเดินทาง ตอนนี้ปฏิเสธทั้งแบบ token และชื่อจริง
+    from app.application.skills.catalog_answer import CatalogAnswerSkill
+    light, bag = _catalog()
+    inputs = _inputs([], [light, bag])
+    assert inputs.alternative_ids == ()
+    with pytest.raises(PydanticCustomError) as error:
+        CatalogAnswerSkill(None, None, 0.1).validate(SkillAnswer(answer=text), inputs)
+    assert "provider_requirement" in error.value.context

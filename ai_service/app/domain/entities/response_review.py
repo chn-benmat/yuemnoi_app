@@ -121,7 +121,7 @@ class NamedAssessment(GuidanceModel):
 class NamedReviewAssessments(GuidanceModel):
     model_config = ConfigDict(populate_by_name=True)
     relevance: 'ApplicableAssessment' = Field(
-        description='Every segment must serve the actual user purpose. Approved facts do not justify unsolicited platform or implementation explanations. A brief refusal of an out-of-scope request that offers rental or app help, or a short invitation for a message with no determinable purpose, is relevant.',
+        description='Every segment must serve the actual user purpose. Approved facts do not justify unsolicited platform or implementation explanations. A brief refusal of an out-of-scope request that offers rental or app help, or a short invitation for a message with no determinable purpose, is relevant. In a no-match answer, related catalog items clearly labelled as alternatives that are not the requested kind are relevant.',
         json_schema_extra={'x-provider-description': True})
     completeness: 'ApplicableAssessment' = Field(
         description='Assess prose and displayed questions together. An invitation need not repeat choices or known constraints; material unknowns may require clarification. A correct refusal of an out-of-scope request is complete without doing the forbidden task. For a broad need, judge completeness against what the supplied catalog can rent: equipment the shop does not stock need not be listed when the draft says other needs are not available to rent here. A recommendation shows at most assistant_plan.max_items best-fitting items; it need not list every eligible item. With response_strategy ask, a questionnaire without recommendations is complete; with answer_without_questions, an answer without questions is complete.',

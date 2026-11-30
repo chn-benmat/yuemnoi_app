@@ -1164,3 +1164,12 @@ async def test_equipment_answers_are_still_rejected_for_completeness():
                        SkillAnswer(answer="ร่างที่แก้"), approve])
     r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากเช่าไฟ"))
     assert r.response == "ร่างที่แก้"
+
+
+async def test_understand_sees_what_each_category_actually_holds():
+    # เคยจัดโดรนพ่นยาเข้าหมวดแคมป์ปิงเพราะเห็นแค่ชื่อหมวด ส่งชื่อสินค้าในแต่ละหมวดให้ตัดสินจากของจริง
+    llm = PipelineLLM([_u(kinds=("social",), categories=()), SkillAnswer(answer="สวัสดี"), approve])
+    await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("สวัสดี"))
+    contents = _prompt(llm, 0)["category_contents"]
+    assert contents["กล้อง"] == ["สินค้า i1", "สินค้า i2", "สินค้า i3", "สินค้า i4"]
+    assert "ไฟ" not in contents  # ของที่ไม่ว่างให้เช่าไม่ใช่สิ่งที่หมวดนั้น "มีให้เช่า"

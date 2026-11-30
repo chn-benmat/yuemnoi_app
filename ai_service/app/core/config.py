@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     APP_NAME: str = "Yuemnoi AI Service"
     APP_ENV: str = "production"
     LOG_LEVEL: str = "INFO"
+    # ปิดเป็นค่าเริ่มต้น: บน Windows uvicorn reload ขึ้น "Reloading" แต่บางครั้งไม่ได้โหลดโค้ดใหม่จริง
+    # ทำให้ service รันโค้ดเก่าโดยไม่รู้ตัว เปิดเฉพาะตอนพัฒนาด้วย HOT_RELOAD=true แล้วรีสตาร์ตเองเมื่อแก้ runtime
+    HOT_RELOAD: bool = False
     CACHE_TTL_SECONDS: int = 300
     HTTP_TIMEOUT_SECONDS: float = 30.0
     INTENT_CONTEXT_MAX_MESSAGES: int = Field(default=16, ge=1)

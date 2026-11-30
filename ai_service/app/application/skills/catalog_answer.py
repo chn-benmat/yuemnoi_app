@@ -45,6 +45,15 @@ class CatalogAnswerInput:
     def candidate_ids(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys(record.id for record in self.candidates))
 
+    @property
+    def alternative_ids(self) -> tuple[str, ...]:
+        """สินค้าที่แนะนำเป็นทางเลือกได้เมื่อไม่มีของตรง: เฉพาะผู้สมัครในหมวดที่ Understand ระบุว่าคำขออยู่
+
+        ไม่มีหมวดที่ตรง (เช่นขอรถตู้) = ไม่มีทางเลือก กันการลากของไม่เกี่ยวมาแนะนำเพียงเพราะมีในคลัง
+        """
+        wanted = {category.strip() for category in self.understanding.categories if category.strip()}
+        return tuple(item.id for item in self.candidate_items() if item.category in wanted)
+
     def candidate_items(self) -> list[Item]:
         # แปลง token ได้เฉพาะผู้สมัคร สินค้านอกชุดนี้ถือว่าไม่มีหลักฐาน
         wanted = set(self.candidate_ids)
@@ -71,6 +80,8 @@ class CatalogAnswerSkill(LLMSkill[CatalogAnswerInput, SkillAnswer]):
                 include={"restated_need", "goals", "known_facts", "constraints", "budget", "clarification_declined"}),
             "max_items": inputs.max_items,
             "app_answered_separately": inputs.app_answered_separately,
+            # ทางเลือกเมื่อไม่มีของตรง อ้างได้เฉพาะรหัสเหล่านี้ (ว่าง = ไม่แนะนำทางเลือก ให้ชวนปรับคำขอ)
+            "alternative_item_ids": list(inputs.alternative_ids),
             "answer_web_part": inputs.answer_web_part,
             # แนบค่าแสดงผลแบบ scalar ให้โมเดลรู้ว่า token ใดใช้ได้ ส่วนข้อความจริงแปลงจาก catalog ตอน render
             "candidates": [{**asdict(record), **{key: value for key, value in displays[record.id].items()
@@ -107,6 +118,9 @@ class CatalogAnswerSkill(LLMSkill[CatalogAnswerInput, SkillAnswer]):
                                               "A recommendation cannot select an unavailable or over-budget item")
         reject_gendered_speech(output)
         names = {item.id: item.name for item in inputs.candidate_items()}
+        # ทั้งงานแนะนำและการถามหาของที่ไม่มี (inspect ที่ไม่พบรายการ) ใช้กติกาทางเลือกเดียวกัน
+        if inputs.mode in ("recommend", "inspect") and not output.item_ids:
+            self._reject_unrelated_alternatives(output, names, set(inputs.alternative_ids))
         for item_id in output.item_ids:
             # ชื่อต้องมาจากคลัง: token ชื่อ หรือชื่อจริงตรงตัวทุกตัวอักษร (โมเดลบางครั้งพิมพ์ชื่อเต็มแทน token)
             if "{{item:" + item_id + ":name}}" not in output.answer and not (
@@ -116,6 +130,18 @@ class CatalogAnswerSkill(LLMSkill[CatalogAnswerInput, SkillAnswer]):
                                           "Selected item prose requires an authoritative name reference",
                                           {"provider_requirement": "Every selected item ID must appear in the text as {{item:ID:name}} (bold on its own line for recommendations); otherwise remove the ID from the selection."})
         self.render(output, inputs)
+
+    @staticmethod
+    def _reject_unrelated_alternatives(output: SkillAnswer, names: dict, allowed: set) -> None:
+        """คำตอบที่ไม่มีของตรงอ้างสินค้าได้เฉพาะทางเลือกในหมวดที่ขอ ตรวจทั้ง token และชื่อจริงที่พิมพ์ตรงตัว"""
+        texts = (output.answer, *output.suggested_replies)
+        cited = {item_id for item_id in names
+                 if any("{{item:" + item_id + ":" in text or (names[item_id] and names[item_id] in text) for text in texts)}
+        if cited - allowed:
+            raise PydanticCustomError("answer_unrelated_alternative", "A no-match answer cites an item outside the requested category",
+                {"provider_requirement": "When nothing matches, mention only items listed in alternative_item_ids as clearly "
+                                         "labelled alternatives; if that list is empty, mention no items and invite the user "
+                                         "to change the request."})
 
     def render(self, output: SkillAnswer, inputs: CatalogAnswerInput) -> RenderedAnswer:
         """แปลง token เป็นค่าจริงด้วยกลไกเดียวกับ planner เดิม และคืนรหัสสินค้าที่ข้อความอ้างถึง"""

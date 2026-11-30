@@ -32,27 +32,33 @@
     {
       "id": "account.registration",
       "title": "การสมัครบัญชี",
-      "content": "สมัครสมาชิกโดยกรอกชื่อโปรไฟล์ อีเมล เบอร์โทรศัพท์ รหัสผ่านและยืนยันรหัสผ่าน พร้อมเพิ่มรูปโปรไฟล์ได้",
+      "content": "สมัครสมาชิกโดยกรอกชื่อโปรไฟล์ อีเมล เบอร์โทรศัพท์ รหัสผ่านและยืนยันรหัสผ่าน พร้อมเพิ่มรูปโปรไฟล์ได้ หรือเข้าใช้ด้วยบัญชี Google หลังลงทะเบียน ระบบจะส่งอีเมลยืนยันไปยังอีเมลที่สมัคร ให้ยืนยันอีเมลก่อนใช้งาน",
       "sources": [
         {
           "title": "แบบฟอร์มสมัครสมาชิก",
           "reference": "frontend/lib/features/auth/presentation/pages/register.dart",
           "locator": "RegisterScreen",
-          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+          "revision": "c3daa03ae8fbb58d19536c3fb1c771b4424f122c"
         },
         {
           "title": "ข้อมูลที่ส่งเพื่อสมัคร",
           "reference": "frontend/lib/features/auth/data/datasources/auth_remote_data_source.dart",
           "locator": "AuthRemoteDataSource.register",
-          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+          "revision": "c3daa03ae8fbb58d19536c3fb1c771b4424f122c"
+        },
+        {
+          "title": "คำถามที่พบบ่อยเรื่องการลงทะเบียน",
+          "reference": "frontend/lib/features/profile/presentation/pages/support/faq_screen.dart",
+          "locator": "การลงทะเบียนและการยืนยันตัวตน",
+          "revision": "c3daa03ae8fbb58d19536c3fb1c771b4424f122c"
         }
       ],
       "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T11:01:51+07:00",
-        "content_sha256": "5474a11b70e8ecbfa14811ae5769cdb9752abe3877803b0e64cfde7e93ab34f1"
+        "approved_at": "2026-11-30T15:13:10+07:00",
+        "content_sha256": "e75787c68f52c5ad3aa99c5bcbc231b7fcb5c61b972173e89fddebc54614dfee"
       }
     },
     {
@@ -753,33 +759,33 @@
     {
       "id": "operations.support_and_availability",
       "title": "การติดต่อเจ้าหน้าที่ รายงานปัญหา และข้อพิพาท",
-      "content": "ติดต่อเจ้าหน้าที่ได้ที่ โปรไฟล์ › ศูนย์ช่วยเหลือ › ติดต่อเจ้าหน้าที่ ซึ่งมีช่องทาง Messenger อีเมล และโทรศัพท์ พร้อมเวลาให้บริการแสดงในหน้านั้น คำถามที่พบบ่อยอยู่ในศูนย์ช่วยเหลือ พบประกาศไม่เหมาะสมให้ใช้ปุ่มรายงานในหน้ารายละเอียดอุปกรณ์ หากมีข้อพิพาท ให้คุยกับคู่เช่าในแชตก่อน ถ้าแก้ไม่ได้ให้ติดต่อเจ้าหน้าที่พร้อมรายการที่เกี่ยวข้อง วันเวลา ลำดับเหตุการณ์ และหลักฐานที่จำเป็น",
+      "content": "ติดต่อเจ้าหน้าที่ได้ที่ โปรไฟล์ › ศูนย์ช่วยเหลือ › ติดต่อเจ้าหน้าที่ มี 3 ช่องทาง: คุยผ่าน Messenger, ส่งอีเมล yuemnoi.app@gmail.com และโทร 02-123-4567 เวลาให้บริการของ Messenger และโทรศัพท์คือ วันจันทร์-ศุกร์ 10:00-22:00 และเสาร์-อาทิตย์/วันหยุดนักขัตฤกษ์ 10:00-19:00 คำถามที่พบบ่อยอยู่ในศูนย์ช่วยเหลือ พบประกาศไม่เหมาะสมให้ใช้ปุ่มรายงานในหน้ารายละเอียดอุปกรณ์ หากมีข้อพิพาท ให้คุยกับคู่เช่าในแชตก่อน ถ้าแก้ไม่ได้ให้ติดต่อเจ้าหน้าที่พร้อมรายการที่เกี่ยวข้อง วันเวลา ลำดับเหตุการณ์ และหลักฐานที่จำเป็น",
       "sources": [
         {
           "title": "เงื่อนไขข้อ 16 ข้อร้องเรียน",
           "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
           "locator": "_termsSections[15]",
-          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+          "revision": "c3daa03ae8fbb58d19536c3fb1c771b4424f122c"
         },
         {
           "title": "หน้าติดต่อเจ้าหน้าที่",
           "reference": "frontend/lib/features/profile/presentation/pages/support/contact_screen.dart",
-          "locator": "ContactScreen",
-          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+          "locator": "supportEmail; supportPhoneDisplay; Messenger and phone hours",
+          "revision": "c3daa03ae8fbb58d19536c3fb1c771b4424f122c"
         },
         {
           "title": "ปุ่มรายงานอุปกรณ์",
           "reference": "frontend/lib/features/item_detail/presentation/pages/item_detail.dart",
           "locator": "รายงานปัญหาอุปกรณ์นี้",
-          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+          "revision": "c3daa03ae8fbb58d19536c3fb1c771b4424f122c"
         }
       ],
       "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T11:01:51+07:00",
-        "content_sha256": "2342b9bb26dada004d5580f3cd9e0a9dbae0368b0a21851ff48db5c6c3dc37fb"
+        "approved_at": "2026-11-30T15:13:10+07:00",
+        "content_sha256": "d903fbff224e021de5c937198a38dae66dd4657338a5a53dd5255d045120133b"
       }
     }
   ]
