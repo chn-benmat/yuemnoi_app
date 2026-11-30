@@ -205,6 +205,15 @@ async def test_pipeline_skipped_questionnaire_never_asks():
     assert _stages(llm) == ["planning", "evidence", "review"]
 
 
+async def test_pipeline_no_match_shows_cited_alternatives_as_items():
+    # ไม่มีของตรง (item_ids ว่าง) แต่ข้อความอ้างทางเลือกในหมวดที่ขอ: ต้องส่งเป็นรายการให้แอปแสดงการ์ด
+    llm = PipelineLLM([_u(clarification_declined=True),
+                       SkillAnswer(answer="ยังไม่มีรุ่นที่ตรง\n\nทางเลือกอื่น: {{item:i2:name}}"), approve])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากเช่ากล้องรุ่นพิเศษ"))
+    assert [i.id for i in r.items] == ["i2"]
+    assert r.context.referenced_item_ids == ["i2"]
+
+
 async def test_pipeline_shortlists_when_candidates_exceed_limit():
     llm = PipelineLLM([_u("usage"), Shortlist(item_ids=["i3", "i1"], reasons=[]),
                        _clarify(item_sets=(("i1",), ("i3",), ("i1", "i3"))), approve])
