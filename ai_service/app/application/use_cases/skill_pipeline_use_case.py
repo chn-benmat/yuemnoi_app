@@ -120,7 +120,7 @@ class SkillPipelineUseCase:
                  for unit in sorted(set().union(*(item.units for item in items)))]
         ctx = SkillContext.from_request(request, self._limits, categories=catalog_snapshot(items)["categories"],
                                         knowledge_index=[asdict(topic) for topic in knowledge.topics],
-                                        catalog_units=units)
+                                        catalog_units=units, category_contents=self._category_contents(items))
         # อ่านคลังจริงแบบ refresh ระหว่าง Understand ให้ snapshot พร้อมใช้คัดผู้สมัครทันทีที่ตีความเสร็จ
         warming = asyncio.create_task(self._read_catalog(refresh=True))
         turn = _Turn(request, ctx, knowledge, request.session_id or uuid4().hex, warming)
@@ -292,6 +292,15 @@ class SkillPipelineUseCase:
                     if not any(step.kind == "converse" for step in plan.steps):
                         plan.steps.append(FinalStep("converse", kind, self._converse, u))
         return plan
+
+    @staticmethod
+    def _category_contents(items, limit: int = 5) -> dict[str, list[str]]:
+        """ชื่อสินค้าที่ว่างในแต่ละหมวด (ไม่เกิน limit ต่อหมวด) อ่านจากคลังจริงทุกครั้ง ไม่ฝังรายการไว้ในโค้ด"""
+        contents: dict[str, list[str]] = {}
+        for item in items:
+            if item.is_available and len(contents.setdefault(item.category, [])) < limit:
+                contents[item.category].append(item.name)
+        return {category: names for category, names in contents.items() if names}
 
     def _presentation(self, u: Understanding, items) -> dict:
         """ราคาที่แสดงใช้หน่วยงบที่ผู้ใช้ระบุเมื่อคลังมีหน่วยนั้น (กติกาเดียวกับ monolith) ไม่งั้นใช้เรตหลัก"""

@@ -13,7 +13,7 @@ async def health_check():
     status_report = {
         "status": "healthy",
         "service": settings.APP_NAME,
-        "hot_reload": True,
+        "hot_reload": settings.HOT_RELOAD,
         "providers": {
             "groq_primary": settings.GROQ_PRIMARY_MODEL,
             "groq_review_primary": settings.GROQ_FALLBACK_MODEL_1,

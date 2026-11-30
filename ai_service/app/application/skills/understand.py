@@ -27,6 +27,7 @@ class UnderstandSkill(LLMSkill[SkillContext, Understanding]):
             # มุมมอง context ไม่ขึ้นกับเพดานบทสนทนา จึงสร้างจากคำขอได้โดยไม่ตัดประวัติ
             "client_context": client_context(request, request_evidence(request, None)),
             "categories": ctx.categories,
+            "category_contents": ctx.category_contents,
             # หน่วยเรตจริงพร้อมชื่อที่แสดง ให้โมเดลจับคู่ช่วงเวลาของงบกับหน่วยที่ catalog กรองได้ ไม่เดาหน่วยเอง
             "catalog_units": ctx.catalog_units,
             "knowledge_index": ctx.knowledge_index,

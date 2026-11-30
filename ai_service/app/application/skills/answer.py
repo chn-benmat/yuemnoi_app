@@ -101,6 +101,22 @@ def reject_internal_references(output: SkillAnswer, *texts: str) -> None:
                                          "or {{web:...}} in the reply text, the app shows source links itself."})
 
 
+_CITATION_GROUP = re.compile(r"\s*\((?:[^()]*?)(?<![A-Za-z])web:\d+(?:\s*,\s*web:\d+)*\)")
+_CITATION_TOKEN = re.compile(r"\{\{\s*web:\d+\s*\}\}")
+_CITATION_BARE = re.compile(r"\s*(?<![A-Za-z])web:\d+")
+
+
+def strip_internal_references(text: str) -> str:
+    """ลบเครื่องหมายอ้างอิงแหล่งเว็บแบบภายในออกจากข้อความผู้ใช้ (รูปแบบการแสดงผล ไม่ใช่การตีความ)
+
+    ผู้ใช้เห็นลิงก์แหล่งที่มาจาก search_ids แยกต่างหากอยู่แล้ว การปฏิเสธคำตอบเพราะเครื่องหมายนี้ทำให้ทั้ง turn ล้ม
+    """
+    text = _CITATION_GROUP.sub("", text or "")
+    text = _CITATION_TOKEN.sub(" ", text)
+    text = _CITATION_BARE.sub("", text)
+    return re.sub(r"[ \t]{2,}", " ", text).strip()
+
+
 def reject_gendered_speech(output: SkillAnswer, *texts: str) -> None:
     """persona กำหนดผู้พูดไม่ระบุเพศ ตรวจก่อนถึง reviewer เพื่อให้รอบสำรองของขั้นเขียนแก้ได้ทันที"""
     for text in (output.answer, *output.suggested_replies, *texts):
@@ -109,7 +125,6 @@ def reject_gendered_speech(output: SkillAnswer, *texts: str) -> None:
                 {"provider_requirement": "Write ungendered Thai: never end sentences with ครับ, คับ, ค่ะ or คะ and never "
                                          "use ดิฉัน; show courtesy through wording instead."})
     reject_foreign_script(output, *texts)
-    reject_internal_references(output, *texts)
 
 
 def reject_item_tokens(output: SkillAnswer) -> None:

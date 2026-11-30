@@ -27,11 +27,13 @@ class SkillContext:
     knowledge_index: list[dict]
     # หน่วยเรตจริงของ catalog พร้อมชื่อที่แสดง ({"unit", "label"}) ให้ Understand ผูกหน่วยงบกับหน่วยที่กรองได้จริง
     catalog_units: list[dict] = field(default_factory=list)
+    # ชื่อสินค้าที่ว่างให้เช่าในแต่ละหมวด (ไม่มีราคา/รายละเอียด) ให้ Understand ตัดสินว่าคำขออยู่หมวดใดจากของจริง ไม่ใช่จากชื่อหมวด
+    category_contents: dict[str, list[str]] = field(default_factory=dict)
 
     @classmethod
     def from_request(cls, request: ChatRequestDTO, limits: ContextLimits, *,
                      categories: list[str], knowledge_index: list[dict],
-                     catalog_units: list[dict] = ()) -> "SkillContext":
+                     catalog_units: list[dict] = (), category_contents: dict | None = None) -> "SkillContext":
         # ใช้ helper เดียวกับ planner เดิม รหัสข้อความและการตัดบทสนทนาจึงตรงกันทุกเส้นทาง
         inputs = turn_inputs(request, limits)
         source_ids = set(inputs.source_ids)
@@ -40,7 +42,8 @@ class SkillContext:
             source_ids.add(CONTEXT_SOURCE_ID)
         return cls(request=request, conversation=inputs.conversation["messages"], source_ids=source_ids,
                    categories=list(categories), knowledge_index=list(knowledge_index),
-                   catalog_units=[dict(unit) for unit in catalog_units])
+                   catalog_units=[dict(unit) for unit in catalog_units],
+                   category_contents={key: list(names) for key, names in (category_contents or {}).items()})
 
 
 @dataclass

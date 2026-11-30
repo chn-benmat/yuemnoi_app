@@ -4,7 +4,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.application.dtos.chat_dto import ChatResponseDTO, ClarificationDTO, ItemDTO, SearchSourceDTO
-from app.application.skills.answer import web_sources
+from app.application.skills.answer import strip_internal_references, web_sources
 from app.application.skills.base import LLMSkill, SkillResult
 from app.application.skills.clarify import ClarifySkill
 from app.domain.entities.app_knowledge import KnowledgeArticle
@@ -116,7 +116,8 @@ def assemble_response(*, session_id: str, understanding: Understanding, flow: st
     first_goal = understanding.goals[0].kind
     items = list(selected.values())
     return ChatResponseDTO(
-        response="\n\n".join(blocks), intent=first_goal,
+        # เครื่องหมายอ้างอิงเว็บแบบภายใน (web:N) ไม่ใช่ข้อความสำหรับผู้ใช้ ลิงก์จริงมาจาก search_ids
+        response="\n\n".join(strip_internal_references(block) for block in blocks), intent=first_goal,
         response_kind="clarification" if questions else _RESPONSE_KINDS[first_goal],
         request_scope=request_scope(understanding), information_sufficient=not questions,
         next_action="clarify" if questions else "answer",
@@ -127,6 +128,6 @@ def assemble_response(*, session_id: str, understanding: Understanding, flow: st
         items=[ItemDTO.from_entity(item, presentation) for item in items],
         search_query=understanding.search_query or "",
         search_sources=[SearchSourceDTO.from_entity(source) for source in cited_web.values()],
-        suggested_replies=replies,
+        suggested_replies=[strip_internal_references(reply) for reply in replies],
         context=SessionContext.from_understanding(session_id, understanding, questions, [item.id for item in items]),
         references=references)
