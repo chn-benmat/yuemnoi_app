@@ -7,6 +7,7 @@ from pydantic_core import PydanticCustomError
 
 from app.application.services.questionnaire import (BUDGET_DIMENSION, question_steps, validate_question_structure,
                                                     validate_unique_questions)
+from app.application.skills.answer import SkillAnswer, reject_gendered_speech
 from app.application.skills.base import LLMSkill
 from app.domain.entities.candidate import CandidateRecord
 from app.domain.entities.catalog_guidance import GuidanceModel, GuidancePolicy, QuestionChoice
@@ -18,7 +19,13 @@ from app.domain.entities.understanding import Understanding
 class ClarifyOutput(GuidanceModel):
     message: str = Field(min_length=1)
     # ใช้ PlannedQuestion เดิม เพื่อให้ projection ไป QuestionStep ตรงกับ planner ทุกประการ
-    questions: list[PlannedQuestion] = Field(min_length=1)
+    questions: list[PlannedQuestion] = Field(min_length=0)
+    # ทางออกเมื่อผู้สมัครไม่มีชิ้นใดตรงชนิดที่ขอ (เช่นขอรถตู้แต่คลังมีแต่กล้อง) ช้อยส์ที่ต้องอ้างสินค้าจริงจึงแต่งไม่ได้
+    # orchestrator จะเปลี่ยนไปตอบตามจริงว่าไม่มีสินค้าที่ตรง แทนการบังคับถามกลับ
+    no_candidate_fits: bool = Field(default=False, description=(
+        'True only when none of the supplied candidates is the kind of equipment the user asked for; then return no '
+        'questions. False when at least one candidate fits; then ask the open dimensions with candidate-backed choices.'),
+        json_schema_extra={'x-provider-description': True})
 
 
 @dataclass(frozen=True)
@@ -88,9 +95,21 @@ class ClarifySkill(LLMSkill[ClarifyInput, ClarifyOutput]):
                                 unrestricted_choice=unrestricted,
                                 branches=(list[branch], PlannedQuestion.model_fields["branches"]))
         return create_model("BoundClarifyOutput", __base__=ClarifyOutput,
-                            questions=(list[question], Field(min_length=1, max_length=self._policy.max_questions)))
+                            questions=(list[question], Field(min_length=0, max_length=self._policy.max_questions)))
 
     def validate(self, output: ClarifyOutput, inputs: ClarifyInput) -> None:
+        # ข้อความเชิญและหัวข้อคำถามแสดงต่อผู้ใช้ ต้องใช้น้ำเสียงไม่ระบุเพศตาม persona เช่นเดียวกับคำตอบ
+        reject_gendered_speech(SkillAnswer(answer=output.message), *(q.title for q in output.questions))
+        if output.no_candidate_fits:
+            if output.questions:
+                raise PydanticCustomError("clarify_no_fit_cannot_ask", "No-fit outcome cannot include questions",
+                    {"provider_requirement": "When no_candidate_fits is true return an empty questions list; "
+                                             "otherwise set it false and ask with candidate-backed choices."})
+            return
+        if not output.questions:
+            raise PydanticCustomError("clarify_requires_questions", "Clarification must ask or report no fit",
+                {"provider_requirement": "Ask every open dimension with candidate-backed choices, or set "
+                                         "no_candidate_fits true with no questions when no candidate is the requested kind."})
         open_dimensions = set(self.open_dimensions(inputs))
         candidate_ids = {record.id for record in inputs.candidates}
         validate_unique_questions(output.questions)
@@ -119,12 +138,18 @@ class ClarifySkill(LLMSkill[ClarifyInput, ClarifyOutput]):
             if not choice.supporting_item_ids:
                 # ช้อยส์ที่ไม่ผูกสินค้าจริงคือช้อยส์ที่โมเดลแต่งขึ้น เลือกแล้วไม่รู้ว่าจะได้อะไร
                 raise PydanticCustomError("clarify_choice_requires_supporting_items",
-                                          "Every ordinary choice must cite at least one candidate item")
+                                          "Every ordinary choice must cite at least one candidate item",
+                    {"provider_requirement": "Every ordinary choice needs supporting_item_ids from the candidates that fit "
+                                             "it. If no candidate is the kind of equipment requested, set no_candidate_fits "
+                                             "true and return no questions instead of inventing choices."})
             if not set(choice.supporting_item_ids) <= candidate_ids:
                 raise PydanticCustomError("clarify_choice_item_outside_candidates",
                                           "Choice cites an item that is not a candidate")
             item_sets.append(frozenset(choice.supporting_item_ids))
-        if len(item_sets) != len(set(item_sets)):
-            # ถ้าเลือกข้อไหนก็ได้สินค้าชุดเดิม คำถามนั้นไม่ช่วยตัดสินใจ
+        if len(set(item_sets)) < 2:
+            # ถ้าเลือกข้อไหนก็ได้สินค้าชุดเดิม คำถามนั้นไม่ช่วยตัดสินใจ แต่ช้อยส์บางข้อที่ได้ของชุดเดียวกันยอมรับได้
+            # (คลังเล็ก เช่น 1 วันกับ 2 วันอาจได้เต็นท์ตัวเดียวกัน) ขอเพียงคำถามยังแยกผู้สมัครได้อย่างน้อยสองทาง
             raise PydanticCustomError("clarify_choices_lead_to_same_items",
-                                      "Choices in one question must lead to different candidate item sets")
+                                      "Choices in one question must lead to at least two different candidate item sets",
+                {"provider_requirement": "At least two choices must lead to different candidate items; if every answer "
+                                         "leads to the same items, ask a dimension where candidates differ."})

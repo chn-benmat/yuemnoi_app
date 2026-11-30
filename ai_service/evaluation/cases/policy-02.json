@@ -1,0 +1,15 @@
+{
+  "id": "policy-02",
+  "message": "ต้องวางเงินมัดจำเท่าไหร่",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "app_info"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[นโยบายแอป] เงื่อนไขไม่ได้กำหนดอัตรามัดจำกลาง ห้ามแต่งตัวเลข"
+}

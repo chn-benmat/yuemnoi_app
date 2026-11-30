@@ -911,3 +911,256 @@ async def test_answer_review_and_monolith_review_have_no_choice_evidence():
     await ResponseReviewService(monolith, "review", 0.1, LIMITS).execute(
         make_request(), ChatResponseDTO(response="สวัสดี"), [Provenance("fake", "fake-a")], [], [], [])
     assert "questionnaire_choice_evidence" not in _prompt(monolith, 0)
+
+
+# ---------- ความทนทานของ Clarify (คำถามที่ไม่มีสินค้าตรง / ถามถึงรายการเฉพาะ) ----------
+
+async def test_inspect_goal_never_clarifies_even_with_unknowns():
+    # ถามค่าปรับของรายการที่ระบุ ไม่มีอะไรให้เลือก จึงตอบจากข้อมูลรายการเลย ไม่ถามกลับ
+    llm = PipelineLLM([_u("penalty_amount", kinds=("equipment_inspect",)),
+                       SkillAnswer(answer="ค่าปรับของ {{item:i1:name}}", item_ids=["i1"]), approve])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("กล้อง 1 คืนช้าปรับเท่าไหร่"))
+    assert not r.questions and r.next_action == "answer"
+    assert _stages(llm) == ["planning", "evidence", "review"]
+
+
+async def test_clarify_that_finds_no_fitting_candidate_answers_instead():
+    # Clarify เห็นผู้สมัครแล้วไม่มีชิ้นไหนตรงชนิดที่ขอ จึงตอบตามจริงว่าไม่มี แทนการบังคับแต่งช้อยส์
+    no_fit = ClarifyOutput.model_validate({"message": "ไม่มีสินค้าที่ตรงชนิดที่ขอ", "questions": [],
+                                           "no_candidate_fits": True})
+    llm = PipelineLLM([_u("usage"), no_fit, SkillAnswer(answer="ตอนนี้ยังไม่มีรถตู้ให้เช่า"), approve])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("ขอเช่ารถตู้"))
+    assert not r.questions and r.next_action == "answer" and r.response == "ตอนนี้ยังไม่มีรถตู้ให้เช่า"
+    assert _stages(llm) == ["planning", "evidence", "evidence", "review"]
+
+
+async def test_clarify_structured_failure_falls_back_to_an_answer():
+    from app.core.exceptions import AllLLMProvidersExhaustedException
+    llm = PipelineLLM([_u("usage"), AllLLMProvidersExhaustedException(code="structured_output_invalid"),
+                       SkillAnswer(answer="แนะนำ {{item:i1:name}}", item_ids=["i1"]), approve])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากได้กล้องไปเที่ยว"))
+    assert not r.questions and r.next_action == "answer"
+    assert _stages(llm) == ["planning", "evidence", "evidence", "review"]
+
+
+async def test_clarify_quota_failure_is_not_hidden_by_the_fallback():
+    from app.core.exceptions import AllLLMProvidersExhaustedException
+    llm = PipelineLLM([_u("usage"), AllLLMProvidersExhaustedException(code="providers_exhausted")])
+    with pytest.raises(AllLLMProvidersExhaustedException):
+        await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากได้กล้องไปเที่ยว"))
+
+
+def test_clarify_must_either_ask_or_report_no_fit():
+    from pydantic_core import PydanticCustomError
+    from app.application.skills.clarify import ClarifyInput, ClarifySkill
+    skill = ClarifySkill(None, StubDocs(), 0.1, policy=POLICY)
+    records = [candidate_record(item, 600) for item in _camera_items()[:4]]
+    inputs = ClarifyInput(_u("usage"), records, set())
+    empty = ClarifyOutput.model_validate({"message": "ถาม", "questions": [], "no_candidate_fits": False})
+    with pytest.raises(PydanticCustomError) as error:
+        skill.validate(empty, inputs)
+    assert "provider_requirement" in error.value.context
+    asked_and_no_fit = _clarify().model_copy(update={"no_candidate_fits": True})
+    with pytest.raises(PydanticCustomError):
+        skill.validate(asked_and_no_fit, inputs)
+
+
+async def test_answer_prices_follow_the_budget_unit_the_user_gave():
+    # งบรายวัน: ราคาที่แสดงทั้งในข้อความและการ์ดต้องเป็นเรตรายวัน แม้ประกาศมีเรตรายชั่วโมงเป็นเรตหลัก
+    item = make_item("i1", rates={"hourly": 50, "daily": 300}, description="กล้อง")
+    budget = BudgetConstraint(maximum=400, units=["daily"])
+    llm = PipelineLLM([_u(budget=budget), SkillAnswer(answer="{{item:i1:name}} {{item:i1:price_display}}",
+                                                     item_ids=["i1"]), approve])
+    presentation = {**PRESENTATION, "unit_labels": {"daily": "วัน", "hourly": "ชั่วโมง"}}
+    pipeline = SkillPipelineUseCase(llm, MemoryItems([item]), MemoryKnowledge(),
+                                    FakeSearch(SearchOutcome(status="empty", query="")), StubDocs(), LIMITS, POLICY,
+                                    {**INTERPRETATION, "catalog_presentation": presentation}, _runtime())
+    r = await pipeline.execute(make_request("งบ 400 ต่อวัน อยากได้กล้อง"))
+    assert r.response.endswith("300 บาทต่อวัน")
+    assert (r.items[0].price, r.items[0].price_unit) == (300, "daily")
+
+
+# ---------- reviewer ที่ตัดสินขัดกับตัวเอง: ต้องเป็นการปฏิเสธ ไม่ใช่ 503 และห้ามผ่อนการอนุมัติ ----------
+
+def _assessments(failed=()):
+    return {name: {"reason": "เหตุผล", "field_paths": ["/response"], "passed": name not in failed} for name in CHECKS}
+
+
+def test_failed_check_without_issue_is_a_rejection_not_a_contract_error():
+    review = SkillResponseReview.model_validate({"assessments": _assessments(failed=("grounding",)),
+                                                 "issues": [], "reviewed_surface_groups": []})
+    verdict = review.as_review()
+    assert verdict.semantic_pass is False and verdict.neutral_voice_pass is True
+
+
+def test_cited_issue_with_all_checks_passed_is_still_a_rejection():
+    review = SkillResponseReview.model_validate({"assessments": _assessments(), "reviewed_surface_groups": [],
+        "issues": [{"kind": "semantic", "field_path": "/response", "quoted_text": "x", "reason": "ไม่ตรง"}]})
+    assert review.as_review().semantic_pass is False
+
+
+def _reject_with_bad_span(payload):
+    assessments = _assessments(failed=("relevance",))
+    return SkillResponseReview.model_validate({"assessments": assessments, "reviewed_surface_groups": [],
+        "issues": [{"kind": "semantic", "field_path": "/response", "quoted_text": "ข้อความที่ไม่มีอยู่จริง",
+                    "reason": "ไม่ตรงคำขอ"}]})
+
+
+async def test_rejection_with_an_inexact_quote_goes_to_repair_instead_of_failing():
+    llm = PipelineLLM([_u("usage", categories=("ไฟ",)), SkillAnswer(answer="ร่างแรก"), _reject_with_bad_span,
+                       SkillAnswer(answer="ร่างที่แก้แล้ว"), approve])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากเช่าไฟ"))
+    assert r.response == "ร่างที่แก้แล้ว"
+    assert _stages(llm) == ["planning", "evidence", "review", "repair", "review"]
+    # ผู้แก้ได้ข้อความทั้งฟิลด์แทน quote ที่ผิด จึงยังรู้ว่าปัญหาอยู่ตรงไหน
+    feedback = _prompt(llm, 3)["review_feedback"]
+    assert feedback["issues"][0]["quoted_text"] == "ร่างแรก"
+
+
+async def test_an_approval_citing_plan_evidence_paths_is_accepted():
+    # ผู้ตรวจอ้างหลักฐานจาก assistant_plan ได้ pointer นอกร่างเป็นข้อมูลประกอบ ไม่ใช่เหตุให้ทิ้งผลอนุมัติ
+    def cites_plan(payload):
+        data = approve(payload).model_dump(by_alias=True)
+        data["assessments"]["context"]["field_paths"] = ["/assistant_plan/known_facts"]
+        return SkillResponseReview.model_validate(data)
+    llm = PipelineLLM([_u("usage", categories=("ไฟ",)), SkillAnswer(answer="ร่างแรก"), cites_plan])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากเช่าไฟ"))
+    assert r.response == "ร่างแรก"
+
+
+async def test_an_approval_that_skips_a_visible_surface_is_still_refused():
+    def partial(payload):
+        data = approve(payload).model_dump(by_alias=True)
+        data["reviewed_surface_groups"] = []
+        return SkillResponseReview.model_validate(data)
+    llm = PipelineLLM([_u("usage", categories=("ไฟ",)), SkillAnswer(answer="ร่างแรก"), partial])
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากเช่าไฟ"))
+
+
+async def test_repair_clarify_reporting_no_fit_answers_instead_of_crashing():
+    # รอบแก้ของแบบสอบถามอาจรายงานว่าไม่มีผู้สมัครที่ตรง เคยทำให้ประกอบคำตอบด้วย questions ว่างจน IndexError
+    no_fit = ClarifyOutput.model_validate({"message": "ไม่มีสินค้าที่ตรงชนิดที่ขอ", "questions": [],
+                                           "no_candidate_fits": True})
+    llm = PipelineLLM([_u("usage"), _clarify(), reject(), no_fit, SkillAnswer(answer="ตอนนี้ยังไม่มีของที่ตรง"), approve])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากได้กล้องไปเที่ยว"))
+    assert not r.questions and r.response == "ตอนนี้ยังไม่มีของที่ตรง"
+    assert _stages(llm) == ["planning", "evidence", "review", "repair", "repair", "review"]
+
+
+async def test_repair_clarify_structured_failure_falls_back_to_an_answer():
+    from app.core.exceptions import AllLLMProvidersExhaustedException
+    llm = PipelineLLM([_u("usage"), _clarify(), reject(), AllLLMProvidersExhaustedException(code="structured_output_invalid"),
+                       SkillAnswer(answer="แนะนำ {{item:i1:name}}", item_ids=["i1"]), approve])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากได้กล้องไปเที่ยว"))
+    assert not r.questions and r.next_action == "answer"
+
+
+def test_clarify_choices_may_share_items_but_must_still_split_candidates():
+    from pydantic_core import PydanticCustomError
+    from app.application.skills.clarify import ClarifySkill
+    ids = {"i1", "i2", "i3"}
+    # จำนวนวัน 1 กับ 2 วันอาจได้เต็นท์ชุดเดียวกัน แต่ 3 วันขึ้นไปได้อีกชุด คำถามยังช่วยแยกผู้สมัคร
+    choices = [SimpleNamespace(supporting_item_ids=s) for s in (["i1"], ["i1"], ["i2", "i3"])]
+    ClarifySkill._validate_ordinary_choices(choices, ids)
+    # ถ้าทุกช้อยส์ได้ของชุดเดียวกัน คำถามนั้นไม่ช่วยตัดสินใจเลย ยังต้องปฏิเสธ
+    same = [SimpleNamespace(supporting_item_ids=s) for s in (["i1"], ["i1"], ["i1"])]
+    with pytest.raises(PydanticCustomError):
+        ClarifySkill._validate_ordinary_choices(same, ids)
+
+
+async def test_reviewer_sees_the_plan_it_judges_completeness_against():
+    # reviewer เคยตัดสินคำขอกว้าง ๆ แบบไม่เห็นแผน (ขอให้ทั้งถามกลับและแนะนำ ขอให้แสดงทุกรายการเกินเพดาน)
+    llm = PipelineLLM([_u("usage"), _clarify(), approve])
+    await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากได้กล้องไปเที่ยว"))
+    plan = _prompt(llm, 2)["assistant_plan"]
+    assert plan["restated_need"] == "อยากเช่ากล้องไปเที่ยว"
+    assert plan["material_unknowns"] == ["usage"] and plan["max_items"] == POLICY.max_items
+    assert plan["clarification_declined"] is False
+
+
+async def test_reviewer_is_told_why_unknowns_were_not_asked_after_clarify_fallback():
+    no_fit = ClarifyOutput.model_validate({"message": "ไม่มีสินค้าที่ตรง", "questions": [], "no_candidate_fits": True})
+    llm = PipelineLLM([_u("usage"), no_fit, SkillAnswer(answer="ตอนนี้ยังไม่มีของที่ตรง"), approve])
+    await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากได้กล้องไปเที่ยว"))
+    plan = _prompt(llm, 3)["assistant_plan"]
+    assert plan["response_strategy"] == "answer_without_questions"
+
+
+async def test_reviewer_sees_ask_strategy_for_a_questionnaire():
+    llm = PipelineLLM([_u("usage"), _clarify(), approve])
+    await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากได้กล้องไปเที่ยว"))
+    assert _prompt(llm, 2)["assistant_plan"]["response_strategy"] == "ask"
+
+
+async def test_unaskable_unknowns_are_reported_as_answer_without_questions():
+    # ผู้สมัครชิ้นเดียว Clarify ถามด้วยช้อยส์ที่อ้างของจริงไม่ได้ จึงตอบแทน ผู้ตรวจต้องรู้ว่าไม่ถามโดยตั้งใจ
+    one = [make_item("i1", rates={"daily": 100})]
+    llm = PipelineLLM([_u("usage"), SkillAnswer(answer="แนะนำ {{item:i1:name}}", item_ids=["i1"]), approve])
+    await _pipeline(llm, MemoryItems(one)).execute(make_request("ไปแคมป์ครั้งแรก"))
+    plan = _prompt(llm, 2)["assistant_plan"]
+    assert plan["response_strategy"] == "answer_without_questions"
+
+
+async def test_inspect_plan_does_not_show_unknowns_to_the_reviewer():
+    # ถามสเปก/ความจุของรายการที่ระบุ ไม่มีอะไรให้ถามกลับ unknown ที่ Understand ใส่มาไม่ใช่สิ่งที่ต้องถามผู้ใช้
+    llm = PipelineLLM([_u("capacity", kinds=("equipment_inspect",)),
+                       SkillAnswer(answer="{{item:i1:name}} ไม่ระบุความจุ", item_ids=["i1"]), approve])
+    await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("กล้อง 1 ใช้กี่คน"))
+    plan = _prompt(llm, 2)["assistant_plan"]
+    assert plan["material_unknowns"] == [] and plan["response_strategy"] == "answer"
+
+
+async def test_mixed_request_tells_the_writer_which_parts_it_owns():
+    # คำขอผสม: ส่วนแอปมาจากบทความที่อนุมัติ ผู้เขียนคำตอบสินค้าห้ามแต่งขั้นตอนแอปเอง และต้องตอบส่วนความรู้เว็บด้วย
+    articles = (KnowledgeArticle("a1", "ขั้นตอนเช่า", "เปิดคำขอเช่าจากแชต",
+                                 (KnowledgeSource("s", "r", None, None),), date(2026, 1, 1), "user",
+                                 datetime(2026, 1, 1, tzinfo=timezone.utc), "x"),)
+    knowledge = MemoryKnowledge(KnowledgeSnapshot("doc", "1", "sha", articles))
+    search = FakeSearch(SearchOutcome(status="ok", query="q", sources=[
+        SearchSource(title="t", url="https://e.x", domain="e.x", snippet="ควรพกน้ำ")]))
+    u = _u(kinds=("equipment_select", "app_info", "external_knowledge"), search_query="q")
+    llm = PipelineLLM([u, SkillAnswer(answer="แนะนำ {{item:i1:name}} และควรพกน้ำ", item_ids=["i1"], search_ids=["web:0"]),
+                       SkillAnswer(answer="ใช้ตามบทความ", knowledge_ids=["a1"]), approve])
+    await _pipeline(llm, MemoryItems(_camera_items()), knowledge=knowledge, search=search).execute(
+        make_request("เช่ากล้องในแอปยังไง มีกล้องไหม ควรเตรียมอะไรอีก"))
+    catalog_prompt = next(_prompt(llm, i) for i in range(len(llm.calls)) if "mode" in _prompt(llm, i))
+    assert catalog_prompt["app_answered_separately"] is True
+    assert catalog_prompt["answer_web_part"] is True
+
+
+# ---------- คำทักทาย: เจ้าของกำหนดว่าไม่ต้องปัดตกด้วยเกณฑ์ความครบถ้วน (2026-11-30) ----------
+
+def _social_reject(check, kind="semantic"):
+    def build(payload):
+        response = _draft(payload)["response"]
+        assessments = {name: {"reason": "ผ่าน", "field_paths": ["/response"], "passed": True} for name in CHECKS}
+        assessments[check] = {"reason": "ไม่ครบ", "field_paths": ["/response"], "passed": False}
+        return SkillResponseReview.model_validate({"assessments": assessments, "reviewed_surface_groups": [],
+            "issues": [{"kind": kind, "field_path": "/response", "quoted_text": response[:3], "reason": "x"}]})
+    return build
+
+
+@pytest.mark.parametrize("check", ["completeness", "relevance", "followups", "context"])
+async def test_a_greeting_is_not_rejected_for_completeness_style_checks(check):
+    llm = PipelineLLM([_u(kinds=("social",), categories=()), SkillAnswer(answer="สวัสดี ยินดีช่วยเรื่องเช่าอุปกรณ์"),
+                       _social_reject(check)])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("สวัสดี"))
+    assert r.response == "สวัสดี ยินดีช่วยเรื่องเช่าอุปกรณ์"
+    assert _stages(llm) == ["planning", "evidence", "review"]
+
+
+@pytest.mark.parametrize("check,kind", [("ungendered_speaker", "neutral_voice"), ("grounding", "grounding")])
+async def test_a_greeting_with_gendered_voice_or_invented_facts_is_still_repaired(check, kind):
+    llm = PipelineLLM([_u(kinds=("social",), categories=()), SkillAnswer(answer="สวัสดี"), _social_reject(check, kind),
+                       SkillAnswer(answer="สวัสดี ยินดีช่วย"), approve])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("สวัสดี"))
+    assert r.response == "สวัสดี ยินดีช่วย" and "repair" in _stages(llm)
+
+
+async def test_equipment_answers_are_still_rejected_for_completeness():
+    llm = PipelineLLM([_u("usage", categories=("ไฟ",)), SkillAnswer(answer="ร่างแรก"), _social_reject("completeness"),
+                       SkillAnswer(answer="ร่างที่แก้"), approve])
+    r = await _pipeline(llm, MemoryItems(_camera_items())).execute(make_request("อยากเช่าไฟ"))
+    assert r.response == "ร่างที่แก้"

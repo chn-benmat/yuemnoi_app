@@ -124,7 +124,8 @@ def test_clarify_schema_binds_candidate_ids_and_open_dimensions():
 
 
 async def test_clarify_rejects_choices_with_identical_item_sets():
-    types = _reject(_inputs("usage"), _output(_usage_question(item_sets=(("i1", "i2"), ("i2", "i1"), ("i3",)))))
+    # ทุกช้อยส์นำไปสู่ของชุดเดียวกัน คำถามไม่ช่วยตัดสินใจ (ช้อยส์บางข้อซ้ำกันได้ถ้ายังแยกผู้สมัครได้)
+    types = _reject(_inputs("usage"), _output(_usage_question(item_sets=(("i1", "i2"), ("i2", "i1"), ("i1", "i2")))))
     assert "clarify_choices_lead_to_same_items" in types
 
 

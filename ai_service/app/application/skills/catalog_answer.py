@@ -7,8 +7,8 @@ from pydantic_core import PydanticCustomError
 from app.application.services.candidates import budget_filter_units
 from app.application.services.catalog_guidance import presented_record
 from app.application.services.catalog_text import render_catalog_text
-from app.application.skills.answer import (SkillAnswer, bound_answer, check_ids, id_field, search_payload,
-                                           web_sources)
+from app.application.skills.answer import (SkillAnswer, bound_answer, check_ids, id_field, reject_gendered_speech,
+                                           search_payload, web_sources)
 from app.application.skills.base import LLMSkill
 from app.domain.entities.candidate import CandidateRecord
 from app.domain.entities.item import Item
@@ -28,6 +28,10 @@ class CatalogAnswerInput:
     presentation: dict
     # สินค้าจริงของผู้สมัคร ใช้แปลง token ราคา/หน่วย/สถานะ เพราะ CandidateRecord ไม่เก็บ price/type/status
     items: list[Item]
+    # คำขอผสม: ส่วนแอปแสดงจากบทความที่อนุมัติแยกต่างหาก (ห้ามแต่งขั้นตอนแอปเอง)
+    app_answered_separately: bool = False
+    # คำขอผสมกับความรู้ภายนอก: ขั้นนี้ต้องตอบส่วนความรู้จากผลค้นด้วย ไม่ใช่ตอบแค่เรื่องสินค้า
+    answer_web_part: bool = False
 
     def __post_init__(self):
         if self.max_items < 1:
@@ -66,6 +70,8 @@ class CatalogAnswerSkill(LLMSkill[CatalogAnswerInput, SkillAnswer]):
             "understanding": inputs.understanding.model_dump(
                 include={"restated_need", "goals", "known_facts", "constraints", "budget", "clarification_declined"}),
             "max_items": inputs.max_items,
+            "app_answered_separately": inputs.app_answered_separately,
+            "answer_web_part": inputs.answer_web_part,
             # แนบค่าแสดงผลแบบ scalar ให้โมเดลรู้ว่า token ใดใช้ได้ ส่วนข้อความจริงแปลงจาก catalog ตอน render
             "candidates": [{**asdict(record), **{key: value for key, value in displays[record.id].items()
                                                  if key.endswith("_display") and isinstance(value, str)}}
@@ -99,11 +105,16 @@ class CatalogAnswerSkill(LLMSkill[CatalogAnswerInput, SkillAnswer]):
                         units and not item.fits_budget(units, budget.maximum))):
                     raise PydanticCustomError("answer_recommended_item_ineligible",
                                               "A recommendation cannot select an unavailable or over-budget item")
+        reject_gendered_speech(output)
+        names = {item.id: item.name for item in inputs.candidate_items()}
         for item_id in output.item_ids:
-            if "{{item:" + item_id + ":name}}" not in output.answer:
+            # ชื่อต้องมาจากคลัง: token ชื่อ หรือชื่อจริงตรงตัวทุกตัวอักษร (โมเดลบางครั้งพิมพ์ชื่อเต็มแทน token)
+            if "{{item:" + item_id + ":name}}" not in output.answer and not (
+                    names.get(item_id) and names[item_id] in output.answer):
                 # สินค้าที่เลือกต้องอ้างชื่อผ่าน token เพื่อให้ชื่อมาจาก catalog ไม่ใช่โมเดลพิมพ์เอง
                 raise PydanticCustomError("answer_selected_item_requires_name_reference",
-                                          "Selected item prose requires an authoritative name reference")
+                                          "Selected item prose requires an authoritative name reference",
+                                          {"provider_requirement": "Every selected item ID must appear in the text as {{item:ID:name}} (bold on its own line for recommendations); otherwise remove the ID from the selection."})
         self.render(output, inputs)
 
     def render(self, output: SkillAnswer, inputs: CatalogAnswerInput) -> RenderedAnswer:

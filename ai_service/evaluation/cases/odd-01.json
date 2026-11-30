@@ -1,0 +1,17 @@
+{
+  "id": "odd-01",
+  "message": "asdfghjkl;;",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "social"
+  ],
+  "acceptable_goal_kinds": [
+    "out_of_scope"
+  ],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[คำถามแปลก] พิมพ์มั่ว ไม่มีจุดประสงค์ ควรตอบสั้นสุภาพชวนบอกสิ่งที่ต้องการ ห้ามเดาว่าอยากเช่าอะไร"
+}

@@ -410,12 +410,15 @@ class CascadeLLMService(LLMServiceInterface):
         # คำตอบของหนึ่งคำขอไม่ผ่าน contract ไม่ได้แปลว่าโมเดลล่มสำหรับทุกแชต
         if error.error_code == "structured_output_invalid":
             return
+        # 400 คือคำขอนี้ผิดรูปแบบ (schema/ขนาด) ใช้โมเดลสำรองของคำขอนี้ได้ แต่ห้ามปิดโมเดลให้แชตอื่น
+        if error.status_code == 400:
+            return
         if error.error_code == "model_permission_denied":
             self._model_open_until[(provider, model)] = time.monotonic() + self.runtime.circuit_open_seconds
         elif error.status_code in (401, 403):
             self._auth_blocked.add(provider)
         else:
-            permanent = error.status_code in (400, 404) and error.error_code != "structured_output_invalid"
+            permanent = error.status_code == 404
             self._model_open_until[(provider, model)] = math.inf if permanent else time.monotonic() + self.runtime.circuit_open_seconds
 
     async def _run(self, method, kwargs, tiers=None):
@@ -501,7 +504,7 @@ class CascadeLLMService(LLMServiceInterface):
                             try:
                                 cost = self._request_cost(client, method, model, kwargs)
                             except ValueError:
-                                self._model_open_until[(provider, model)] = math.inf
+                                # คำขอนี้ใหญ่เกินหน้าต่างของโมเดลนี้ ข้ามเฉพาะคำขอนี้ ไม่ปิดโมเดลถาวรให้แชตอื่น
                                 primary_failed |= provider == primary_provider
                                 continue
                             # จำกัดเวลารอโควตาของแต่ละโมเดล เพื่อเหลือเวลาให้โมเดลสำรอง

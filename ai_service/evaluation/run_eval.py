@@ -479,6 +479,8 @@ def parse_args(argv):
                         help=f"เพดานเงิน Groq ของรอบนี้ (default {DEFAULT_MAX_USD:.2f}, ไม่เกิน {MAX_USD_LIMIT:.2f})")
     parser.add_argument("--max-searches", type=_positive, default=None,
                         help="เพดาน Tavily search ที่ออกไปจริง (default = จำนวน live turns)")
+    # ข้ามเคสต้นชุด เพื่อรันต่อจากรอบที่หยุดเพราะเพดาน token โดยไม่จ่ายซ้ำกับเคสเดิม
+    parser.add_argument("--skip", type=int, default=0, help="ข้าม N เคสแรกก่อนเลือก --cases")
     parser.add_argument("--confirm", action="store_true", help="เรียก API จริง (มีค่าใช้จ่าย)")
     return parser.parse_args(argv)
 
@@ -506,9 +508,9 @@ def main(argv=None, *, output_dir: Path = DEFAULT_OUTPUT_DIR) -> int:
             raise RunRefused(f"--max-usd {args.max_usd:.2f} เกินงบ Groq {MAX_USD_LIMIT:.2f} USD ต่อเดือน")
         check_turn_limit(args.cases, len(names))
         cases = load_cases(CASES_DIR)
-        if args.cases > len(cases):
-            raise RunRefused(f"ขอ {args.cases} เคส แต่มีเพียง {len(cases)} เคส")
-        cases = cases[:args.cases]
+        if args.skip < 0 or args.skip + args.cases > len(cases):
+            raise RunRefused(f"ขอ {args.cases} เคสหลังข้าม {args.skip} แต่มีเพียง {len(cases)} เคส")
+        cases = cases[args.skip:args.skip + args.cases]
         facts = runtime_facts()
         rate = worst_rate(facts.prices, facts.models)
         estimate = estimate_cost(args.cases, len(names), calls_per_turn=facts.calls_per_turn,

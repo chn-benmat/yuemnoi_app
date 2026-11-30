@@ -3,7 +3,8 @@ from dataclasses import dataclass
 
 from pydantic_core import PydanticCustomError
 
-from app.application.skills.answer import (SkillAnswer, bound_answer, check_ids, id_field, reject_item_tokens,
+from app.application.skills.answer import (SkillAnswer, bound_answer, check_ids, id_field, reject_gendered_speech,
+                                           reject_item_tokens,
                                            search_payload, web_sources)
 from app.application.skills.base import LLMSkill
 from app.domain.entities.search_source import SearchOutcome
@@ -42,6 +43,7 @@ class WebResearchSkill(LLMSkill[WebResearchInput, SkillAnswer]):
         allowed = set(web_sources(inputs.search))
         check_ids(output, {"search_ids": allowed})
         reject_item_tokens(output)
+        reject_gendered_speech(output)
         if allowed and not output.search_ids:
             raise PydanticCustomError("answer_search_requires_citation",
                                       "A successful search answer must cite at least one source")

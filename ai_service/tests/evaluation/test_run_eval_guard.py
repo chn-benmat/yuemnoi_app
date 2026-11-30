@@ -592,3 +592,14 @@ def test_report_shows_all_interpreted_goals_next_to_expected(fake_telemetry, tmp
     row = next(line for line in text.splitlines() if line.startswith("| mixed-01"))
     assert "equipment_select, external_knowledge" in row
     assert "goals ที่ตีความ: equipment_select(กล้อง), external_knowledge" in row
+
+
+def test_skip_selects_a_later_slice_and_refuses_past_the_end(offline, capsys):
+    # รันต่อจากรอบที่หยุดกลางทางได้ โดยไม่ต้องรันเคสต้นชุดซ้ำ
+    total = len(load_cases(CASES_DIR))
+    assert run_eval.main(["--pipeline", "both", "--cases", "4", "--skip", "6", "--max-tokens", "100000"],
+                         output_dir=offline) == 0
+    assert "8 turns" in capsys.readouterr().out
+    code = run_eval.main(["--pipeline", "both", "--cases", "2", "--skip", str(total - 1), "--max-tokens", "100000"],
+                         output_dir=offline)
+    assert code != 0

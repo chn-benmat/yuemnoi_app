@@ -18,6 +18,8 @@ class CandidateRecord:
     category: str
     description: str
     rates: Dict[str, float] = field(default_factory=dict)
+    # เงื่อนไขกรณีชำรุดที่ผู้ให้เช่าเขียนไว้ ส่งให้ตอบเรื่องค่าปรับได้ (ยอดเงินส่งเป็น *_fee_display แยก)
+    damage_terms: str = ""
 
 
 def _truncate_at_word(text: str, limit: int) -> str:
@@ -43,4 +45,5 @@ def candidate_record(item: Item, description_characters: int) -> CandidateRecord
         description=_truncate_at_word(item.description, description_characters),
         # คัดลอก dict เพื่อไม่ให้ record ที่ frozen ผูกกับ dict ที่แก้ไขได้ของ Item
         rates=dict(item.rates),
+        damage_terms=_truncate_at_word(item.damage_terms, description_characters),
     )

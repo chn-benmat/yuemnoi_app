@@ -1,4 +1,5 @@
 """Shared output contract and evidence-id checks for the answer skills."""
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, create_model
@@ -69,6 +70,46 @@ def check_ids(output: SkillAnswer, allowed: dict[str, set[str]]) -> None:
 
 
 ITEM_TOKEN = "{{item:"
+
+# คำลงท้าย/สรรพนามที่ระบุเพศผู้พูด ตรวจเฉพาะตำแหน่งท้ายคำ (ตามด้วยช่องว่าง เครื่องหมาย หรือจบข้อความ)
+# เพื่อไม่ให้คำอย่าง "คะแนน" ถูกนับ เป็น safety check ของรูปแบบข้อความ ไม่ใช่การตีความเจตนา
+_GENDERED = re.compile(r"(?:ครับ|คับ|ค่ะ|คะ)(?=$|[\s!?.,:;~)\]\"'…])|ดิฉัน")
+
+
+# อักษรของภาษาอื่นที่หลุดกลางคำตอบภาษาไทย (เคยพบอักษรจีนกลางประโยค) อนุญาตละติน ตัวเลข สัญลักษณ์ และอีโมจิ
+_FOREIGN_SCRIPT = re.compile("[Ѐ-ӿ֐-׿؀-ۿऀ-ॿ"
+                             "぀-ヿ㐀-鿿가-힯豈-﫿]")
+
+
+def reject_foreign_script(output: SkillAnswer, *texts: str) -> None:
+    for text in (output.answer, *output.suggested_replies, *texts):
+        if _FOREIGN_SCRIPT.search(text or ""):
+            raise PydanticCustomError("answer_foreign_script", "User-facing Thai text contains another language's script",
+                {"provider_requirement": "Write the reply entirely in Thai; keep only brand or model names in Latin "
+                                         "letters and never insert Chinese, Japanese, Korean, Arabic or other scripts."})
+
+
+# รหัสแหล่งเว็บ (web:0) หรือ token เว็บดิบในข้อความผู้ใช้ เป็นรูปแบบภายใน ต้องอ้างผ่าน search_ids เท่านั้น
+_INTERNAL_REFERENCE = re.compile(r"\{\{\s*web|(?<![A-Za-z])web:\d")
+
+
+def reject_internal_references(output: SkillAnswer, *texts: str) -> None:
+    for text in (output.answer, *output.suggested_replies, *texts):
+        if _INTERNAL_REFERENCE.search(text or ""):
+            raise PydanticCustomError("answer_internal_reference", "User-facing text exposes an internal source ID",
+                {"provider_requirement": "Cite web sources only by listing their IDs in search_ids; never write web:N "
+                                         "or {{web:...}} in the reply text, the app shows source links itself."})
+
+
+def reject_gendered_speech(output: SkillAnswer, *texts: str) -> None:
+    """persona กำหนดผู้พูดไม่ระบุเพศ ตรวจก่อนถึง reviewer เพื่อให้รอบสำรองของขั้นเขียนแก้ได้ทันที"""
+    for text in (output.answer, *output.suggested_replies, *texts):
+        if _GENDERED.search(text or ""):
+            raise PydanticCustomError("answer_gendered_speech", "User-facing text uses a gendered ending or pronoun",
+                {"provider_requirement": "Write ungendered Thai: never end sentences with ครับ, คับ, ค่ะ or คะ and never "
+                                         "use ดิฉัน; show courtesy through wording instead."})
+    reject_foreign_script(output, *texts)
+    reject_internal_references(output, *texts)
 
 
 def reject_item_tokens(output: SkillAnswer) -> None:

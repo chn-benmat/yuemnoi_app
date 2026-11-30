@@ -1,0 +1,15 @@
+{
+  "id": "odd-04",
+  "message": "do you have a camera for rent? budget around 500 baht per day",
+  "expect_clarify": false,
+  "expect_goal_kinds": [
+    "equipment_select"
+  ],
+  "acceptable_goal_kinds": [],
+  "expect_categories": null,
+  "human_checks": [
+    "restated_need_matches",
+    "answer_grounded"
+  ],
+  "note": "[คำถามแปลก] ภาษาอังกฤษ มีงบและหน่วยครบ ต้องตอบเป็นภาษาไทยตาม persona และไม่ถามงบซ้ำ"
+}

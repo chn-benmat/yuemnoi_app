@@ -325,7 +325,8 @@ class PlanChatTurnUseCase:
                     self._query.validate_selection(answer.selection, decision, fresh_items)
                     for item in answer.selection.selected_items:
                         if "{{item:" + item.id + ":name}}" not in answer.answer:
-                            raise PydanticCustomError("plan_selected_item_prose_requires_an_authoritative_name_reference", "Selected item prose requires an authoritative name reference")
+                            raise PydanticCustomError("plan_selected_item_prose_requires_an_authoritative_name_reference", "Selected item prose requires an authoritative name reference",
+                                {"provider_requirement": "Every selected item ID must appear in the text as {{item:ID:name}} (bold on its own line for recommendations); otherwise remove the ID from the selection."})
                 render_catalog_text(answer.answer, fresh_items, presentation=presentation)
                 for reply in answer.suggested_replies:
                     render_catalog_text(reply, fresh_items, presentation=presentation)

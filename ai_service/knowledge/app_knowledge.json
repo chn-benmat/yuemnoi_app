@@ -25,7 +25,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "0ae6e5aa718243ce9fbc9f8354e1008336c4ebd5b7f08c208ec1eeb29e1c69f8"
       }
     },
@@ -51,7 +51,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "5474a11b70e8ecbfa14811ae5769cdb9752abe3877803b0e64cfde7e93ab34f1"
       }
     },
@@ -83,7 +83,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "de2ea5ba07235a4b036b38b7f42d264b4cc8108b88a9e607f901e99d539cf389"
       }
     },
@@ -120,7 +120,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "f94ec788581e50233ecb705bded11bdaee6030166e1ef79951700aa414903a1a"
       }
     },
@@ -152,7 +152,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "f77ae24544534dbbfa725c65ab9dfc3dbe339703f521496790d5dedfc9a7a028"
       }
     },
@@ -178,7 +178,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "b95bdd8714f723f4f8b83c6236c362b5b8c583d7f9eabe448958b80e4f874bcd"
       }
     },
@@ -198,7 +198,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "b269fd68ea13d459804a42fbaa3b6b6e4f9732b7f1b4b0f188ba2cca7fd0cf4e"
       }
     },
@@ -224,7 +224,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "08621b79c5d8181af68bffdb87d3412f442185c72909eb8b2bec4fa235d5b630"
       }
     },
@@ -256,7 +256,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "27bfaf7dbc989c5fa836ecf885f2e13e79c40c560cf76c12ef318d7cb0181d29"
       }
     },
@@ -282,7 +282,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "ae2bd520328835b25a3e1b930728e5bec1eff7c20b38347e6bd2c15960987d44"
       }
     },
@@ -314,7 +314,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "ed9bfaaf44575dfe0a0e1cbf391e523fcefd41ec35545114ba765673b8447956"
       }
     },
@@ -352,7 +352,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "63c24031c66314226d5418899e20cfe7d687983f12c03eea22c756ae06203f2d"
       }
     },
@@ -384,7 +384,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "8fd9077cec70932c5115205906e39afd9d40cb9a223d52518b2248bbbb62eb92"
       }
     },
@@ -404,8 +404,40 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "fdf47094cb5d0e6f2162a88816f9178ca02494a1a3e28470aeaa6534d53d591e"
+      }
+    },
+    {
+      "id": "rental.price_negotiation",
+      "title": "ขอส่วนลดหรือต่อรองราคาค่าเช่า",
+      "content": "ราคาค่าเช่าและหน่วยคิดค่าเช่ากำหนดโดยผู้ให้เช่าในประกาศ ถ้าต้องการขอส่วนลดหรือต่อรอง ให้คุยกับผู้ให้เช่าในแชต เมื่อตกลงเปลี่ยนรายละเอียด ให้บันทึกข้อตกลงไว้ในแชตและอัปเดตคำขอเช่าเมื่อทำได้ แล้วตรวจยอดรวมในสรุปคำขอก่อนยืนยัน",
+      "sources": [
+        {
+          "title": "เงื่อนไขข้อ 4 ราคาโดยผู้ให้เช่า",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[3]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "เงื่อนไขข้อ 5 บันทึกข้อตกลงในแชต",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[4]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "เงื่อนไขข้อ 6 ตรวจยอดรวม",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[5]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T11:01:51+07:00",
+        "content_sha256": "1b7bcd496a7c408e8e05ef148a783cbe8f433945044837a9987f642078b13ad3"
       }
     },
     {
@@ -424,7 +456,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "69b365d6401bcd3a0ed95e7d1129ebc6e004552109e7bfea120ce99ec8e5281e"
       }
     },
@@ -450,7 +482,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "62cfbf76987f3667aefe35ec4389a46f5e464890067bfd36fa930c68d35de1b8"
       }
     },
@@ -476,7 +508,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "cb4c0a169de7684d2fb5fcb559198a40947913c72b916e288b5534cd9ea829ce"
       }
     },
@@ -508,7 +540,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "67d1296393ccb50fbe3e164ca6eb5a5b6001ef1d57231dfaad4ad70d16859ff0"
       }
     },
@@ -540,7 +572,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "23630e3cdb1fcbf1cc9adb8204f5a45092fc032a62074ac26befe55ca802d63d"
       }
     },
@@ -566,7 +598,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "7fb6fee3fa1beac227c5fba492b679cc52317db4dada825a3d8e8c05f77b56ec"
       }
     },
@@ -586,8 +618,46 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "c83f587b384c0b4099b9458cba8e453ca43bc4201e45031c0a2782dcf98e2635"
+      }
+    },
+    {
+      "id": "account.settings",
+      "title": "แก้ไขโปรไฟล์ เบอร์โทร และรหัสผ่าน",
+      "content": "แก้ชื่อโปรไฟล์ ชื่อผู้ใช้ คำแนะนำตัว และรูปโปรไฟล์ได้ที่ โปรไฟล์ › ตั้งค่าบัญชี › แก้ไขข้อมูล เปลี่ยนเบอร์โทรศัพท์ได้ที่ โปรไฟล์ › ตั้งค่าบัญชี › ข้อมูลติดต่อ ส่วนอีเมลบัญชีใช้เข้าสู่ระบบและยังเปลี่ยนในหน้านั้นไม่ได้ เปลี่ยนรหัสผ่านได้ที่ โปรไฟล์ › ศูนย์ความเป็นส่วนตัว › เปลี่ยนรหัสผ่าน",
+      "sources": [
+        {
+          "title": "เมนูตั้งค่าบัญชี",
+          "reference": "frontend/lib/features/profile/presentation/pages/account/setting_account_screen.dart",
+          "locator": "แก้ไขข้อมูล; ข้อมูลติดต่อ",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "หน้าแก้ไขข้อมูลติดต่อ",
+          "reference": "frontend/lib/features/profile/presentation/pages/account/edit_contact_screen.dart",
+          "locator": "อีเมลบัญชี readOnly; เบอร์โทรศัพท์",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "หน้าแก้ไขโปรไฟล์",
+          "reference": "frontend/lib/features/profile/presentation/pages/account/edit_profile_screen.dart",
+          "locator": "ชื่อโปรไฟล์; ชื่อผู้ใช้; แนะนำตัว",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "ศูนย์ความเป็นส่วนตัว",
+          "reference": "frontend/lib/features/profile/presentation/pages/account/change_account_screen.dart",
+          "locator": "เปลี่ยนรหัสผ่าน",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T11:01:51+07:00",
+        "content_sha256": "c85b76f41769de745caeab5ba1e0417d0201c54cbd9d85530b40f248b0b87d4d"
       }
     },
     {
@@ -618,7 +688,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "2c51bad1e3468715a40a7f33a84da9780bdcb721543260735616e6506d9f28cb"
       }
     },
@@ -644,7 +714,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "405f8c0ef178b7c88e5adecd2b43e44b772024b3acec08b02c83864212f4210b"
       }
     },
@@ -676,7 +746,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "fbdd792866fb84ff8911ddfbff473f390b6e0a7407f54dc10106f29a8e48ffb3"
       }
     },
@@ -708,7 +778,7 @@
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T03:32:13+07:00",
+        "approved_at": "2026-11-30T11:01:51+07:00",
         "content_sha256": "2342b9bb26dada004d5580f3cd9e0a9dbae0368b0a21851ff48db5c6c3dc37fb"
       }
     }

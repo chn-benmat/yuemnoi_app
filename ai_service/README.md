@@ -325,7 +325,7 @@ curl http://localhost:8000/api/chat \
 | [chat_client_runtime.json](config/chat_client_runtime.json)        | History / transport / response-ready configuration ร่วมของ Flutter และ Go       |
 | [config/schemas](config/schemas/)                                  | JSON schemas ของ contracts                                                      |
 
-Runtime ใช้ version `2026-11-29-skill-pipeline` (อนุมัติแล้ว 2026-11-30; persona และ skill ทั้ง 7 ไฟล์ยังเป็นฉบับร่างเพราะ skill pipeline ยังปิดอยู่) ส่วน interpretation policy ใช้ `2026-10-10-relevant-public-app-information` เอกสารเหล่านี้มี validation และ approval digest การแก้เนื้อหาต้องผ่าน workflow ที่รักษา approval ให้ตรงกับเนื้อหา เมื่อ runtime / policy เปลี่ยนหลังโหลดต้อง restart service
+Runtime ใช้ version `2026-11-29-skill-pipeline` (อนุมัติแล้ว 2026-11-30 พร้อม persona และ skill ทั้ง 7 ไฟล์ และตั้ง `pipeline: "skills"` เป็นค่าที่ใช้จริง; trace skill pipeline ด้วย `python -m app.interface.cli.capture_chat_diagnostics --pipeline skills ...`) ส่วน interpretation policy ใช้ `2026-10-10-relevant-public-app-information` เอกสารเหล่านี้มี validation และ approval digest การแก้เนื้อหาต้องผ่าน workflow ที่รักษา approval ให้ตรงกับเนื้อหา เมื่อ runtime / policy เปลี่ยนหลังโหลดต้อง restart service
 
 Workflow ฉบับร่างของ runtime, persona และ skill:
 
@@ -334,7 +334,7 @@ Workflow ฉบับร่างของ runtime, persona และ skill:
 3. เจ้าของตรวจเนื้อหาแล้วพิมพ์ digest ของทุกไฟล์ด้วย `.\.venv\Scripts\python.exe -m app.infrastructure.runtime.print_digests` (อ่านอย่างเดียว ไม่แก้ไฟล์ และไม่ต้องตั้ง env เพราะเปิด draft เฉพาะตอน validate ภายในคำสั่ง) ผลแต่ละบรรทัดคือ `path<TAB>status<TAB>content_sha256` ครบ runtime, `knowledge/persona.json` และ `knowledge/skills/*.json` ทั้ง 7 ไฟล์ เทียบเท่ากับเรียก `RuntimeDocument` / `PersonaFile` / `SkillFile` (จาก `app.infrastructure.knowledge.skill_document_repository`) `.model_validate(value, context={"allow_draft": True}).digest_when_approved()` ทีละไฟล์
 4. เจ้าของตั้ง `status: "approved"`, `production_enabled: true`, `approved_by`, `approved_at` (ISO 8601 พร้อม timezone) และ `content_sha256` เป็นค่าจากข้อ 3 ของไฟล์นั้น โดยไม่แก้ฟิลด์อื่น แล้ว restart service ไฟล์ persona และ skill ใช้ขั้นตอนเดียวกับ runtime ทุกข้อ ถ้าแก้เนื้อหาหลังพิมพ์ digest ต้องพิมพ์ใหม่
 
-ผลของการอนุมัติ runtime ฉบับนี้ต่อ monolith (pipeline เริ่มต้นที่ใช้จริงอยู่): ค่าใน `config/ai_runtime.json` ใช้ร่วมกันทั้งสอง pipeline เมื่ออนุมัติแล้ว `stages.planning.reasoning_effort: "medium"` จะมีผลกับ planner ของ monolith ด้วย (ช้าลงและใช้ token มากขึ้นต่อ turn) และ `search.depth: "advanced"` จะมีผลกับการค้น Tavily ของ monolith ด้วย (2 credits ต่อการค้น แทน 1 ของ basic) รวมทั้งเพดาน logical calls เพิ่มเป็น general 5 / equipment 6 ถ้าเจ้าของต้องการให้ monolith ทำงานเหมือนเดิม ให้ตั้ง `stages.planning.reasoning_effort` กลับเป็น `"low"` และ/หรือ `search.depth` เป็น `"basic"` ก่อนพิมพ์ digest และอนุมัติ
+ผลของการอนุมัติ runtime ฉบับนี้ต่อ monolith (ยังใช้ได้เมื่อตั้ง `pipeline: "monolith"` และอนุมัติใหม่): ค่าใน `config/ai_runtime.json` ใช้ร่วมกันทั้งสอง pipeline เมื่ออนุมัติแล้ว `stages.planning.reasoning_effort: "medium"` จะมีผลกับ planner ของ monolith ด้วย (ช้าลงและใช้ token มากขึ้นต่อ turn) และ `search.depth: "advanced"` จะมีผลกับการค้น Tavily ของ monolith ด้วย (2 credits ต่อการค้น แทน 1 ของ basic) รวมทั้งเพดาน logical calls เพิ่มเป็น general 5 / equipment 6 ถ้าเจ้าของต้องการให้ monolith ทำงานเหมือนเดิม ให้ตั้ง `stages.planning.reasoning_effort` กลับเป็น `"low"` และ/หรือ `search.depth` เป็น `"basic"` ก่อนพิมพ์ digest และอนุมัติ
 
 ลำดับที่แนะนำก่อน merge/deploy:
 

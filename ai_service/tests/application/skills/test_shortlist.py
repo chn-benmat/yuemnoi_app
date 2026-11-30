@@ -47,7 +47,7 @@ async def test_shortlist_prompt_carries_need_limit_and_records():
     assert prompt["understanding"]["restated_need"] == "อยากเช่ากล้องไปถ่ายงานแต่ง"
     assert [record["id"] for record in prompt["candidates"]] == ["i1", "i2", "i3", "i4"]
     assert prompt["candidates"][0] == {"id": "i1", "name": "สินค้า 1", "category": "กล้อง",
-                                       "description": "รายละเอียด 1", "rates": {"daily": 100.0}}
+                                       "description": "รายละเอียด 1", "rates": {"daily": 100.0}, "damage_terms": ""}
 
 
 def test_shortlist_rejects_unknown_ids():
