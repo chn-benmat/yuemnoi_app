@@ -325,7 +325,7 @@ curl http://localhost:8000/api/chat \
 | [chat_client_runtime.json](config/chat_client_runtime.json)        | History / transport / response-ready configuration ร่วมของ Flutter และ Go       |
 | [config/schemas](config/schemas/)                                  | JSON schemas ของ contracts                                                      |
 
-Runtime ใช้ version `2026-11-29-skill-pipeline` (ฉบับร่าง รอเจ้าของอนุมัติ) ส่วน interpretation policy ใช้ `2026-10-10-relevant-public-app-information` เอกสารเหล่านี้มี validation และ approval digest การแก้เนื้อหาต้องผ่าน workflow ที่รักษา approval ให้ตรงกับเนื้อหา เมื่อ runtime / policy เปลี่ยนหลังโหลดต้อง restart service
+Runtime ใช้ version `2026-11-29-skill-pipeline` (อนุมัติแล้ว 2026-11-30; persona และ skill ทั้ง 7 ไฟล์ยังเป็นฉบับร่างเพราะ skill pipeline ยังปิดอยู่) ส่วน interpretation policy ใช้ `2026-10-10-relevant-public-app-information` เอกสารเหล่านี้มี validation และ approval digest การแก้เนื้อหาต้องผ่าน workflow ที่รักษา approval ให้ตรงกับเนื้อหา เมื่อ runtime / policy เปลี่ยนหลังโหลดต้อง restart service
 
 Workflow ฉบับร่างของ runtime, persona และ skill:
 
@@ -347,7 +347,7 @@ Workflow ฉบับร่างของ runtime, persona และ skill:
 
 ข้อมูลแอปใช้เฉพาะเรื่องที่ผู้ใช้ถาม การเลือกบทความร่วมกับงานคลังต้องสอดคล้องกับคำขอแอปเพิ่มเติมใน `additional_goals` ไม่สร้างเป้าหมายจากตัวเลือกในดัชนีความรู้ หากผู้ใช้ถามทั้งสินค้าและแอป ระบบแสดงข้อเท็จจริงฉบับผู้ใช้ที่อนุมัติแล้วเฉพาะเรื่องที่ถาม แผน AI ต้องแยกงานสินค้าที่ยังต้องตอบใน `evidence_goal` ขั้น evidence รับเฉพาะงานนี้พร้อมข้อกำหนดและหลักฐานสินค้า โดยทราบผ่าน `app_information_projected` ว่าส่วนแอปแสดงแล้ว รอบ repair แก้เฉพาะส่วนสินค้าและรักษาข้อเท็จจริงแอปเดิม ส่วนรอบ review ยังเห็นคำขอและคำตอบครบทั้งชุดเพื่อตรวจความเกี่ยวข้องของทุกย่อหน้า แม้ต้นฉบับจะเป็นข้อมูลที่อนุมัติแล้วก็ตาม
 
-`knowledge/app_knowledge.json` version `3-public-app-facts-2026-10-10` ใช้ข้อความข้อเท็จจริงสำหรับผู้ใช้ พร้อมคงหลักฐานอ้างอิงและ approval digest ของแต่ละบทความ รายละเอียดการพัฒนาไม่อยู่ในข้อความที่จะนำไปตอบ ส่วนข้อจำกัดจริงของฟีเจอร์ยังคงอยู่ ตรวจ regression ด้วย `.\.venv\Scripts\python.exe -m pytest tests/test_unsolicited_app_documents.py -q`
+`knowledge/app_knowledge.json` version `4-app-policies-2026-11-30` สรุปจากเงื่อนไขการให้บริการ นโยบายความเป็นส่วนตัว และโค้ดปัจจุบันของแอป (การชำระเงินตอนนัดรับ ยืนยันตัวตน ค่าปรับ ยกเลิก มัดจำ ลบบัญชี การติดต่อ) ใช้ข้อความข้อเท็จจริงสำหรับผู้ใช้ พร้อมคงหลักฐานอ้างอิงและ approval digest ของแต่ละบทความ รายละเอียดการพัฒนาไม่อยู่ในข้อความที่จะนำไปตอบ ส่วนข้อจำกัดจริงของฟีเจอร์ยังคงอยู่ ตรวจ regression ด้วย `.\.venv\Scripts\python.exe -m pytest tests/test_unsolicited_app_documents.py -q`
 
 Native planning ใช้ `analysis` และ `budget_period` ซึ่งแยกช่วงเวลาที่ผู้ใช้ระบุออกจาก `catalog_unit` ที่จำกัด enum ตามคลังจริง ถ้าหน่วยไม่ตรงกันต้องคงช่วงเวลาผู้ใช้และไม่แปลงราคา ข้อเท็จจริงเชิงปริมาณรับ JSON number แล้วแปลง representation เป็น string ใน domain เดิม Provider decoding ตรวจฟิลด์บังคับทุกระดับและรับเฉพาะชื่อฟิลด์จาก native schema ก่อนเติม domain defaults แล้วตรวจชนิดข้อมูลแบบ strict; JSON ผิด schema ไม่ผ่านด้วยการ coercion และไม่ถูกแจ้งเป็นโควต้าหรือคิวเพียงเพราะ JSON ผิด
 
@@ -400,7 +400,7 @@ Groq ใช้แผนที่บัญชีเลือกไว้; ผู�
 - จองผู้ตรวจเบื้องต้นตาม `initial_review_reserve_tokens` แล้วปรับตาม payload จริง ถ้าจองเผื่อได้ จะจองตรวจครั้งแรก/กู้/ตรวจครั้งสุดท้ายพร้อมกัน; ถ้าเผื่อไม่ได้ยังตรวจ draft แรกได้ ก่อนเริ่มกู้ต้องจองทั้งผู้เขียนและผู้ตรวจอิสระให้ครบใน transaction เดียว คำตอบที่ตรวจผ่านไม่ถูกกันเพียงเพราะรอบกู้ที่ยังไม่จำเป็นไม่มีโควต้า คืนเฉพาะ reservation ที่ยังไม่ส่ง HTTP และเก็บยอดที่ใช้จริงเสมอ
 - Quota ledger ใช้ OS lock และ atomic writes ร่วมกัน เก็บ `.state/llm_quota.json` ข้ามการ restart และตรวจสิทธิ์เขียนของทุก process
 - Quota / deadline เป็นการควบคุมงบการทำงาน ไม่ใช่ผลรับรองความเร็วหรือความแม่นยำ
-- Knowledge มีทั้ง approved articles และ unverified topics; นโยบายเงินมัดจำ / คืนเงิน / ค่าปรับ / ความเสียหายและการชำระเงินจริงที่ยังไม่มีหลักฐานอนุมัติ ไม่ควรถูกอ้างเป็นกติกายืนยันของแอป
+- Knowledge ทุกบทความอนุมัติแล้วและอ้างเงื่อนไขในแอป; ค่าปรับของแต่ละประกาศ (`damage_fee`, `late_return_fee`, `damage_terms`) อ่านจาก `item_tb` จริง เมื่อแก้เงื่อนไขในแอปต้องปรับ knowledge และ approval digest ตาม
 
 <a id="development"></a>
 

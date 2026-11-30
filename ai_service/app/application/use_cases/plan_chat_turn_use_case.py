@@ -45,6 +45,9 @@ class PlanChatTurnUseCase:
                 raise PydanticCustomError("plan_fact_value_requires_meaningful_text", "Fact value requires meaningful text")
             if not set(fact.source_message_ids) <= valid_sources:
                 raise PydanticCustomError("plan_unknown_conversation_evidence_id", "Unknown conversation evidence ID")
+        # ข้อความที่ผู้ใช้เห็นต้องมีตัวอักษรจริง กันโมเดลส่งโครงสร้างว่างอย่าง "[]" มาเป็นคำทักก่อนแบบสอบถาม
+        if plan.message and not any(character.isalnum() for character in plan.message):
+            raise PydanticCustomError("plan_message_requires_meaningful_text", "Visible message requires meaningful text")
         if request.questionnaire_skipped and (not decision.clarification_declined or plan.questions):
             raise PydanticCustomError("plan_skip_cannot_ask_again", "Skip cannot ask again")
         topics = {topic.id: topic for topic in knowledge.topics}
@@ -94,7 +97,9 @@ class PlanChatTurnUseCase:
                         'Answering the planned questionnaire is not a topic change.'})
         actual_ids = {item["id"] for item in catalog["items"]}
         if decision.catalog_operation != "none" and not set(decision.categories) <= set(catalog["categories"]):
-            raise PydanticCustomError("plan_unknown_catalog_category_identifier", "Unknown catalog category identifier")
+            raise PydanticCustomError("plan_unknown_catalog_category_identifier", "Unknown catalog category identifier",
+                {"provider_requirement": "categories must be copied exactly from these catalog categories, or left empty: "
+                    + ", ".join(catalog["categories"])})
         if request.context and not decision.topic_changed:
             answered = {a.question_id for a in request.questionnaire_answers}
             answered_dimensions = {q.dimension for q in request.context.questions if q.id in answered}
@@ -118,15 +123,19 @@ class PlanChatTurnUseCase:
                 {'provider_requirement': CatalogOverviewStage.model_fields['response_mode'].description + ' ' +
                     TurnPlan.model_fields['response_mode'].description})
         if not plan.questions and (decision.catalog_operation != "none" or decision.needs_external_search) and plan.response_mode not in ("catalog_overview", "equipment", "technical"):
-            raise PydanticCustomError("plan_requested_evidence_cannot_be_bypassed", "Requested evidence cannot be bypassed")
+            raise PydanticCustomError("plan_requested_evidence_cannot_be_bypassed", "Requested evidence cannot be bypassed",
+                {"provider_requirement": "With no pending questions, a catalog operation other than none requires response_mode equipment, and needed external verification requires technical; otherwise set catalog_operation none and needs_external_search false."})
         if plan.response_mode == "conversation" and not plan.questions:
             if decision.intent != "general_greeting" or decision.catalog_operation != "none" or plan.knowledge_ids or plan.unverified_topic_ids:
-                raise PydanticCustomError("plan_factual_questions_cannot_use_a_social_reply", "Factual questions cannot use a social reply")
+                raise PydanticCustomError("plan_factual_questions_cannot_use_a_social_reply", "Factual questions cannot use a social reply",
+                    {"provider_requirement": "conversation is only for a social act with intent general_greeting, catalog_operation none and no knowledge or unverified topic ids. Use information with intent general_information for explanations and out-of-scope refusals, documents for approved app facts, or equipment for catalog facts."})
             if not plan.message.strip():
                 raise PydanticCustomError("plan_empty_social_reply", "Empty social reply")
         if plan.response_mode == 'information' and (decision.intent != 'general_information' or
                 decision.catalog_operation != 'none' or decision.needs_external_search or plan.knowledge_ids):
-            raise PydanticCustomError('plan_information_requires_a_non_catalog_request', 'General information cannot invent catalog or live technical evidence')
+            raise PydanticCustomError('plan_information_requires_a_non_catalog_request', 'General information cannot invent catalog or live technical evidence',
+                {'provider_requirement': 'information requires intent general_information, catalog_operation none, needs_external_search false '
+                    'and empty knowledge_ids; use documents for approved app facts and equipment or technical for evidence.'})
         if plan.response_mode == "documents" and not plan.questions and plan.message:
             raise PydanticCustomError("plan_app_answers_must_come_from_approved_documents", "App answers must come from approved documents")
 
@@ -177,8 +186,14 @@ class PlanChatTurnUseCase:
                 "unit_labels": self._interpretation['catalog_presentation']['unit_labels'],
                 "available_categories": list(dict.fromkeys(i.category for i in items if i.is_available)),
                 # ขั้นถามใช้ชนิด/ชื่อจริง ส่วนคุณสมบัติเต็มอ่านในขั้นเลือกก่อนแนะนำเสมอ
-                "equipment": {"columns": ["id", "name", "category"],
-                    "rows": [[i.id, i.name, i.category] for i in items if i.is_available]},
+                # ค่าปรับเป็นตัวเลขของแต่ละประกาศ ให้ขั้นวางแผนเห็นว่ามีข้อมูลจริงของรายการนั้นอยู่
+                "equipment": {"columns": ["id", "name", "category", "damage_fee", "late_return_fee"],
+                    "rows": [[i.id, i.name, i.category, i.damage_fee, i.late_return_fee] for i in items if i.is_available]},
+                # บอกว่าขั้นหลักฐานอ่านเงื่อนไขของแต่ละประกาศได้ เพื่อให้คำถามค่าปรับของอุปกรณ์ที่ระบุ
+                # ไปตรวจรายการจริงแทนการตอบด้วยนโยบายทั่วไป (บอกชนิดข้อมูล ไม่ใช่กฎจับคำ)
+                "listing_record_fields": {"fields": ["name", "category", "rates", "status", "description",
+                                                     "damage_fee", "late_return_fee", "damage_terms"],
+                    "penalty_fees": "lender-set THB per occurrence; 0 means the listing sets no such fee"},
                 "prices": {"columns": ["category", "unit", "minimum", "maximum"],
                     "rows": [[category, unit, min(prices), max(prices)] for (category, unit), prices in price_groups.items()]}},
             "catalog_available": catalog_available,
@@ -200,7 +215,11 @@ class PlanChatTurnUseCase:
             source_message_ids=(list[Literal[tuple(sorted(sources))]], Field(min_length=1)))
         understanding_schema=create_model('CatalogRequestUnderstanding',__base__=NativePlanningUnderstanding,
             budget_unit=(period_schema | None,NativePlanningUnderstanding.model_fields['budget_unit']),
-            known_facts=(list[fact_schema], ...), user_constraints=(list[fact_schema], ...))
+            known_facts=(list[fact_schema], ...), user_constraints=(list[fact_schema], ...),
+            # validator ต้องการชื่อหมวดตรงกับคลัง จึงผูก enum ใน schema แทนคำอธิบายเดิมที่บอกว่าไม่มี taxonomy ตายตัว
+            categories=((list[Literal[tuple(catalog['categories'])]] if catalog['categories'] else list[None]),
+                Field(description='Exact catalog categories that fit the requested equipment; empty when none fits or none is needed.',
+                      json_schema_extra={'x-provider-description': True})))
         approved_ids=tuple(article.id for article in knowledge.articles)
         unverified_ids=tuple(topic.id for topic in knowledge.topics if topic.status != 'approved')
         # ผูก ID ตามเอกสารจริงโดยคงคำอธิบายขอบเขต ไม่ให้โมเดลเลือกทุกหัวข้อ
@@ -251,6 +270,7 @@ class PlanChatTurnUseCase:
         if plan.unverified_topic_ids or (plan.response_mode == "documents" and not blocks and not questions):
             blocks.append(self._interpretation["unavailable_notice"])
         prefix_blocks = list(blocks)
+        presentation = self._interpretation['catalog_presentation']
         response_schema = None
         selection, cited_search, replies = None, [], []
         writers = [planner.provenance]
@@ -279,7 +299,8 @@ class PlanChatTurnUseCase:
             if price_filter_applied:
                 candidates = [i for i in candidates if i.fits_budget([decision.budget_unit], decision.budget_max)]
             candidate_ids = {i.id for i in candidates}
-            evidence_catalog = presented_catalog(catalog_snapshot(fresh_items), fresh_items, self._interpretation['catalog_presentation'])
+            presentation = self._presentation(decision, fresh_items)
+            evidence_catalog = presented_catalog(catalog_snapshot(fresh_items), fresh_items, presentation)
             web = (await self._search.search(decision.search_query, max_results=self._policy.max_items)).sources if decision.needs_external_search else []
             web_map = {f"web:{i}": source for i, source in enumerate(web)}
 
@@ -296,7 +317,8 @@ class PlanChatTurnUseCase:
                     elif answer.selection.mode == "no_matches":
                         expected_fit = "no_supported_match"
                 if answer.request_fit != expected_fit:
-                    raise PydanticCustomError("plan_request_fit_disagrees_with_selection_outcome", "Request fit disagrees with selection outcome")
+                    raise PydanticCustomError("plan_request_fit_disagrees_with_selection_outcome", "Request fit disagrees with selection outcome",
+                        {"provider_requirement": "For a selection, request_fit is meets_request when selection.mode is items and no_supported_match when it is no_matches; every other case uses not_assessed."})
                 if answer.selection is not None:
                     if not {i.id for i in answer.selection.selected_items} <= candidate_ids:
                         raise PydanticCustomError("plan_selection_exceeds_the_category_and_numeric_candidate_scope", "Selection exceeds the category and numeric candidate scope")
@@ -304,9 +326,9 @@ class PlanChatTurnUseCase:
                     for item in answer.selection.selected_items:
                         if "{{item:" + item.id + ":name}}" not in answer.answer:
                             raise PydanticCustomError("plan_selected_item_prose_requires_an_authoritative_name_reference", "Selected item prose requires an authoritative name reference")
-                render_catalog_text(answer.answer, fresh_items, presentation=self._interpretation['catalog_presentation'])
+                render_catalog_text(answer.answer, fresh_items, presentation=presentation)
                 for reply in answer.suggested_replies:
-                    render_catalog_text(reply, fresh_items, presentation=self._interpretation['catalog_presentation'])
+                    render_catalog_text(reply, fresh_items, presentation=presentation)
 
             allowed_purposes = ["recommendation"] if decision.catalog_operation == "selection" else ["inspection"]
             established_unit = decision.budget_unit if decision.catalog_operation == 'selection' and decision.budget_max is not None and decision.budget_unit in set().union(
@@ -341,8 +363,8 @@ class PlanChatTurnUseCase:
             references.extend(EvidenceReference(id=key, kind="web", title=web_map[key].title,
                 reference=web_map[key].url or web_map[key].link) for key in answer.search_ids)
             prose_item_ids = set()
-            blocks.append(render_catalog_text(answer.answer, fresh_items, prose_item_ids, self._interpretation['catalog_presentation']))
-            replies = [render_catalog_text(reply, fresh_items, prose_item_ids, self._interpretation['catalog_presentation']) for reply in answer.suggested_replies]
+            blocks.append(render_catalog_text(answer.answer, fresh_items, prose_item_ids, presentation))
+            replies = [render_catalog_text(reply, fresh_items, prose_item_ids, presentation) for reply in answer.suggested_replies]
             references.extend(EvidenceReference(id=i.id, kind="catalog", title=i.name, reference=i.id)
                               for i in fresh_items if i.id in prose_item_ids)
             if selection and selection.mode == "categories":
@@ -365,7 +387,7 @@ class PlanChatTurnUseCase:
             next_action=decision.next_action, response_flow=flow,
             confidence=decision.confidence, ambiguity_level=decision.ambiguity_level,
             clarification=clarification, questions=questions,
-            items=[ItemDTO.from_entity(i, self._interpretation['catalog_presentation']) for i in selected_items],
+            items=[ItemDTO.from_entity(i, presentation) for i in selected_items],
             search_query=decision.search_query or "", search_sources=[SearchSourceDTO.from_entity(s) for s in cited_search],
             suggested_replies=replies, context=context, references=references)
         web_evidence = [source.model_dump(mode="json") for source in web]
@@ -376,7 +398,7 @@ class PlanChatTurnUseCase:
             if questions or plan.response_mode in ('conversation', 'information', 'documents') else {})
         try:
             await self._review.execute(request, draft, writers, review_catalog, articles, web_evidence,
-                recovery_request=recovery_request, **review_scope)
+                recovery_request=recovery_request, presentation=presentation, **review_scope)
         except GuidanceGenerationError as rejection:
             if rejection.code != "response_quality_rejected":
                 raise
@@ -384,7 +406,8 @@ class PlanChatTurnUseCase:
             draft, selection, repair_writer = await self._repair_draft(request, plan, draft, rejection.review,
                 review_catalog, articles, web, knowledge, sources, prefix_blocks, selection, response_schema,
                 planning_catalog_summary)
-            await self._review.execute(request, draft, [repair_writer], review_catalog, articles, web_evidence, **review_scope)
+            await self._review.execute(request, draft, [repair_writer], review_catalog, articles, web_evidence,
+                presentation=presentation, **review_scope)
         if (await self._knowledge.get_approved_knowledge()).document_sha256 != knowledge.document_sha256:
             raise GuidanceGenerationError("knowledge_changed")
         if questions or plan.response_mode == "catalog_overview":
@@ -404,6 +427,7 @@ class PlanChatTurnUseCase:
     async def _repair_draft(self, request, plan, draft, review, catalog, articles, web,
                             knowledge, sources, prefix_blocks, selection, evidence_schema, planning_catalog_summary, *, preview=False):
         evidence_mode = plan.response_mode in ("equipment", "technical")
+        presentation = self._presentation(plan.understanding, catalog)
         projected_mode = plan.response_mode in ("documents", "catalog_overview")
         web_map = {f"web:{index}": source for index, source in enumerate(web)}
 
@@ -460,11 +484,11 @@ class PlanChatTurnUseCase:
             "limits": {"questions": self._policy.max_questions, "choices": self._policy.max_options,
                 "choice_policy": self._policy.choice_policy.model_dump() if self._policy.choice_policy else None,
                 "title_characters": self._policy.title_max_characters, "choice_characters": self._policy.option_max_characters},
-            "catalog_presentation": self._interpretation['catalog_presentation']}
+            "catalog_presentation": presentation}
         # แบบสอบถามใช้สรุปเดิม ส่วนคำตอบสินค้าใช้ scalar facts ทั้งคลังและรายละเอียดที่อ้าง
         repair_evidence = ({'catalog_summary': planning_catalog_summary}
             if plan.response_mode in ('clarification', 'conversation', 'information', 'documents')
-            else {'catalog': catalog_evidence(catalog,draft)})
+            else {'catalog': catalog_evidence(catalog,draft,presentation)})
         payload = compact_planning_input({**payload, **repair_evidence})
         prompt = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         if preview:
@@ -484,8 +508,8 @@ class PlanChatTurnUseCase:
         if evidence_mode:
             selection = self._query.selection_from_snapshot(repaired.selection, plan.understanding, catalog) if repaired.selection else None
             prose_ids = set()
-            response = render_catalog_text(repaired.answer, catalog, prose_ids, self._interpretation['catalog_presentation'])
-            replies = [render_catalog_text(reply, catalog, prose_ids, self._interpretation['catalog_presentation']) for reply in replies]
+            response = render_catalog_text(repaired.answer, catalog, prose_ids, presentation)
+            replies = [render_catalog_text(reply, catalog, prose_ids, presentation) for reply in replies]
             if selection and selection.mode == "categories":
                 response += "\n\n" + " / ".join(selection.available_categories)
             prose_ids.update(item.id for item in (selection.items if selection else []))
@@ -504,9 +528,17 @@ class PlanChatTurnUseCase:
         clarification = ClarificationDTO(question=repaired.answer, missing_dimension=questions[0].dimension,
             options=questions[0].choices, questions=questions) if questions else None
         result = draft.model_copy(update={"response": response, "questions": questions, "clarification": clarification,
-            "items": [ItemDTO.from_entity(item, self._interpretation['catalog_presentation']) for item in items],
+            "items": [ItemDTO.from_entity(item, presentation) for item in items],
             "suggested_replies": replies, "search_sources": search_sources, "references": references, "context": context})
         return result, selection, writer.provenance
+
+    def _presentation(self, decision, items):
+        """ราคาที่แสดงใช้หน่วยงบที่ผู้ใช้ระบุแล้ว (ถ้าคลังมีหน่วยนั้น) เพื่อไม่ให้ตอบงบรายวันด้วยเรตรายชั่วโมง"""
+        presentation = self._interpretation['catalog_presentation']
+        unit = getattr(decision, 'budget_unit', None)
+        if getattr(decision, 'budget_max', None) is not None and unit in set().union(*(item.units for item in items)):
+            return {**presentation, 'preferred_unit': unit}
+        return presentation
 
     @staticmethod
     def _evidence_understanding(plan):

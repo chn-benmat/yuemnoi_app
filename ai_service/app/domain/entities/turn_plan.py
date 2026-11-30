@@ -118,7 +118,7 @@ class TurnPlan(GuidanceModel):
                     'Exclude app information answered separately by knowledge_ids/unverified_topic_ids. Null for other stages.',
         json_schema_extra={'x-provider-description': True})
     knowledge_ids: list[str] = Field(
-        description='Only supplied approved articles needed for information the user actually requested. Source availability is not a request to describe the platform; omit unrelated articles from a rental preference dialogue.',
+        description='Only supplied approved articles needed for information the user actually requested. Source availability is not a request to describe the platform; omit unrelated articles from a rental preference dialogue. Articles state general platform rules; amounts a lender set on a specific named listing (its rates or penalty fees) are that listing\'s catalog record, answered by catalog inspection rather than by general articles.',
         json_schema_extra={'x-provider-description': True})
     unverified_topic_ids: list[str] = Field(
         description='Only unverified information topics actually asked about. Unknown platform information is unrelated to missing rental preferences or inventory evidence.',
@@ -179,7 +179,9 @@ class TechnicalStage(EvidenceStage):
 class DocumentStage(EvidenceStage):
     response_mode: Literal['documents'] = Field(description='Ready information about using this rental app is in scope. '
         'Choose documents with catalog_operation.kind=none, text empty and only relevant knowledge_ids for approved app facts. '
-        'Do not choose information/conversation or generate factual prose when approved app articles answer the request.',
+        'Do not choose information/conversation or generate factual prose when approved app articles answer the request. '
+        'Articles give general rules only; when the user asks the amount (price or penalty fee) of a specific named listing, '
+        'that amount is the listing record, so choose equipment with catalog inspection of that listing instead of documents.',
         json_schema_extra={'x-provider-description': True})
     catalog_operation: NoCatalogOperation
 
@@ -222,11 +224,13 @@ class NativeTurnPlan(GuidanceModel):
 class EvidenceAnswer(GuidanceModel):
     model_config = ConfigDict(extra='forbid',populate_by_name=True)
     speaker_register: Literal["informal_ungendered"] = Field(default="informal_ungendered", description="Return the exact machine label informal_ungendered, never a description or translation. Answer and suggested replies use natural Thai without gendered speaker pronouns or honorifics.", json_schema_extra={"x-provider-description": True})
-    request_fit: Literal["meets_request", "no_supported_match", "not_assessed"] = Field(description="Resolve suitability before prose: meets_request only when selected equipment satisfies the user's requested kind, function and every established constraint; no_supported_match when no candidate does so; not_assessed for inspection, technical information or category browsing without a justified item selection. Category membership or an eligible price alone never establishes suitability; complementary equipment does not replace the requested device. This conclusion guides writing and is not an independent review.", json_schema_extra={"x-provider-description": True})
+    request_fit: Literal["meets_request", "no_supported_match", "not_assessed"] = Field(description="Resolve suitability before prose: meets_request only when selected equipment satisfies the user's requested kind, function and every established constraint; no_supported_match when no candidate does so; not_assessed for inspection, technical information or category browsing without a justified item selection. Category membership or an eligible price alone never establishes suitability; complementary equipment does not replace the requested device. This conclusion guides writing and is not an independent review; never verbalize this label or say that suitability was not assessed in visible prose.", json_schema_extra={"x-provider-description": True})
     selection: SelectionPlan | None
-    answer: str = Field(alias='text',min_length=1, description="Answer only the catalog/technical task; requested app facts are projected separately, so never generate or repeat app workflows here. Lead with the request-fit conclusion in friendly nongendered Thai. For no_supported_match explicitly explain that the requested kind/function has no supported match within the preserved constraints; describe complementary or differently constrained options only as alternatives, never as satisfying the unmet request. Do not infer incompatibility from absent evidence. Render catalog names, prices, units and status through {{item:ID:FIELD}} references to supplied rows, never rewritten literal values. For product recommendations, follow the system's presentation instructions: each product has a standalone bold name followed by a Markdown field list. Keep the name and fields on separate lines, never combine them into an inline paragraph.", json_schema_extra={"x-provider-description": True})
+    answer: str = Field(alias='text',min_length=1, description="Answer only the catalog/technical task; never show internal field names, IDs or schema labels to the user; requested app facts are projected separately, so never generate or repeat app workflows here. Lead with the request-fit conclusion in friendly nongendered Thai. For no_supported_match explicitly explain that the requested kind/function has no supported match within the preserved constraints; describe complementary or differently constrained options only as alternatives, never as satisfying the unmet request. Do not infer incompatibility from absent evidence. Render catalog names, prices, units and status through {{item:ID:FIELD}} references to supplied rows, never rewritten literal values. For product recommendations, follow the system's presentation instructions: each product has a standalone bold name followed by a Markdown field list. Keep the name and fields on separate lines, never combine them into an inline paragraph.", json_schema_extra={"x-provider-description": True})
     search_ids: list[str]
-    suggested_replies: list[str]
+    # Groq strict schema ปฏิเสธทั้งคำตอบเมื่อขาดฟิลด์นี้ จึงบอกโมเดลให้ใส่เสมอ
+    suggested_replies: list[str] = Field(description='Always output this array, even when empty ([]); short optional follow-up replies the user may tap.',
+        json_schema_extra={'x-provider-description': True})
 
 
 class ReplyRepair(EvidenceAnswer):

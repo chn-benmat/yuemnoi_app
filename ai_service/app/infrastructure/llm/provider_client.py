@@ -1,6 +1,7 @@
 """Pooled transport with native schemas and safe per-task observations."""
 
 import json
+import re
 import math
 import time
 from collections import Counter
@@ -144,6 +145,36 @@ def decode_structured(raw: str, schema: type[BaseModel]) -> BaseModel:
     return schema.model_validate(candidate, strict=True, by_alias=True, by_name=False)
 
 
+_SCHEMA_ERROR = re.compile(r"jsonschema: '([^'\n]{0,200})' does not validate with [^:\n]{1,300}: ([^\n]{1,240})$")
+
+
+def schema_violation_feedback(message, schema_text=""):
+    """แปลงข้อความ jsonschema ของ Groq เป็นข้อกำหนดให้รอบสำรอง
+
+    ข้อความจาก provider อาจมีชื่อที่โมเดลแต่งขึ้น จึงส่งต่อเฉพาะส่วนที่ยืนยันได้ว่าอยู่ใน schema ของคำขอเรา
+    (ชื่อ property / ตำแหน่ง pointer) ส่วนเหตุผลใช้ข้อความคงที่ ข้อความรูปแบบอื่นไม่ส่งต่อเลย
+    """
+    if not isinstance(message, str):
+        return None
+    match = _SCHEMA_ERROR.search(message.strip())
+    if match is None:
+        return None
+    known = set(re.findall(r'"([A-Za-z_][A-Za-z0-9_]{0,63})"', schema_text or ""))
+    segments = [s for s in match.group(1).split("/") if s]
+    pointer = "/" + "/".join(segments) if all(s.isdigit() or s in known for s in segments) else None
+    reason = match.group(2)
+    if reason.startswith("missing properties:"):
+        names = [n for n in re.findall(r"'([A-Za-z_][A-Za-z0-9_]{0,63})'", reason) if n in known]
+        detail = f"include the required properties {', '.join(names)}" if names else "include every required property"
+    elif "must be one of" in reason:
+        detail = "use only an allowed enum value"
+    else:
+        detail = "follow the declared property names and types exactly"
+    where = f" at JSON pointer '{pointer}'" if pointer is not None and segments else ""
+    return {"path": [], "type": "provider_schema_violation",
+            "requirement": f"The previous output violated the response schema{where}; {detail}."}
+
+
 class ProviderClient:
     protocol: str
     provider: str
@@ -222,6 +253,10 @@ class ProviderClient:
                 if (self.provider == "groq" and response.status_code == 400
                         and observation.get("error_code") == "json_validate_failed"):
                     self._record_failed_native_generation(model, error)
+                    feedback = schema_violation_feedback(error.get("message"),
+                        json.dumps(payload.get("response_format", {}), ensure_ascii=False))
+                    if feedback is not None:
+                        observation["validation_errors"] = [feedback]
             except (ValueError, AttributeError):
                 pass
             retry = self.rate_limit_retry(response.headers, error) if response.status_code == 429 else None

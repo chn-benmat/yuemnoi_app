@@ -100,11 +100,13 @@ class RequestUnderstanding(IntentDecision):
     budget_unit: Optional[str] = Field(description="User-established billing period. When semantically identical to a supplied catalog period, use that exact catalog unit string rather than translating/abbreviating it. Preserve unsupported periods; null only when unknown. Never infer a user period from prices.",json_schema_extra={'x-provider-description':True})
     intended_use: Optional[str] = Field(description="Relevant user-stated workload, after corrections; null if unknown.")
     missing_slots: List[str] = Field(description="Only material unknown requirements for the requested operation, not optional preferences.")
-    needs_external_search: bool = Field(description="Whether technical facts need external verification; shop prices, stock and policies need their authoritative source.")
+    needs_external_search: bool = Field(description="Whether technical facts need external verification, including judging which named model performs better on a capability that listing descriptions do not state; shop prices, stock and policies need their authoritative source.",
+        # ต้องติดป้ายนี้ ไม่งั้น native_schema ตัดคำอธิบายทิ้งก่อนส่งให้ Groq
+        json_schema_extra={'x-provider-description': True})
     search_query: Optional[str] = Field(description="Focused technical verification query, or null when unnecessary.")
     user_goal: str = Field(min_length=1)
     catalog_operation: Literal["none", "selection", "inspection", "comparison"] = Field(
-        description="Selection recommends equipment for a need; inspection answers properties of referred equipment; comparison contrasts equipment; none needs no catalog evidence. Independent of intent.",
+        description="Selection recommends equipment for a need; inspection answers properties of referred equipment, including that listing's own rates and penalty terms; comparison contrasts equipment; none needs no catalog evidence. Independent of intent.",
         json_schema_extra={'x-provider-description': True})
     additional_goals: List[str] = Field(
         description='Additional independently requested purposes from the actual user, separate from equipment requirements. '

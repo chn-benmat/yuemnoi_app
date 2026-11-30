@@ -55,3 +55,28 @@ def test_an_item_without_any_rate_is_incomplete():
 def test_an_invalid_rate_is_rejected(rate):
     with pytest.raises(DatabaseException):
         _repository(lambda request: None)._map_row_to_item(_row(hourly_rate=rate, daily_rate=None))
+
+
+def test_catalog_reads_the_penalty_terms_set_by_the_lender():
+    seen = {}
+
+    def handler(request):
+        seen["select"] = request.url.params["select"].split(",")
+        return httpx.Response(200, json=[
+            _row(hourly_rate=80, damage_fee=500, late_return_fee=100, damage_terms="เลนส์แตกคิดตามจริง"),
+            {**_row(daily_rate=300), "id": 2},
+        ])
+
+    items = asyncio.run(_repository(handler).get_all_items(refresh=True))
+
+    # ค่าปรับเป็นเงื่อนไขที่ผู้ให้เช่ากำหนดต่อประกาศ AI ต้องอ่านจากคลังจริง ไม่อนุมานเอง
+    assert {"damage_fee", "late_return_fee", "damage_terms"} <= set(seen["select"])
+    assert (items[0].damage_fee, items[0].late_return_fee, items[0].damage_terms) == (500, 100, "เลนส์แตกคิดตามจริง")
+    # ไม่มีค่าในแถว = ไม่มีค่าปรับ (ค่าเริ่มต้นของคอลัมน์คือ 0)
+    assert (items[1].damage_fee, items[1].late_return_fee, items[1].damage_terms) == (0, 0, "")
+
+
+@pytest.mark.parametrize("fee", [True, -1, "abc", 1.5])
+def test_an_invalid_penalty_fee_is_rejected(fee):
+    with pytest.raises(DatabaseException):
+        _repository(lambda request: None)._map_row_to_item(_row(hourly_rate=80, damage_fee=fee))

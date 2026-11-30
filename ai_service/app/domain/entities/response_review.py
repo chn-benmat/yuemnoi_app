@@ -1,6 +1,7 @@
 """Internal response assessment; never a human-review certificate."""
 from typing import ClassVar, Literal
 from pydantic import ConfigDict, Field, model_validator
+from pydantic_core import PydanticCustomError
 from app.domain.entities.catalog_guidance import GuidanceModel
 
 
@@ -48,11 +49,17 @@ class ResponseReview(GuidanceModel):
         semantic_issues = any(i.kind != "neutral_voice" for i in self.issues)
         voice_issues = any(i.kind == "neutral_voice" for i in self.issues)
         if self.semantic_pass == semantic_issues or self.neutral_voice_pass == voice_issues:
-            raise ValueError("Review verdict must agree with cited issues")
+            # บอกรอบสำรองว่าต้องแก้อย่างไร (ValueError เปล่าส่งได้แค่ value_error ที่ไม่บอกอะไร)
+            raise PydanticCustomError("review_verdict_disagrees_with_issues", "Review verdict must agree with cited issues",
+                {"provider_requirement": "Make assessments and issues agree: a failed assessment other than neutral_voice needs at least one "
+                 "non-neutral_voice issue, a failed neutral_voice assessment needs a neutral_voice issue, and when those assessments "
+                 "all pass list no issue of that kind."})
         if self.checks is not None:
             semantic = all(value for key, value in self.checks.model_dump().items() if key != 'neutral_voice')
             if semantic != self.semantic_pass or self.checks.neutral_voice != self.neutral_voice_pass:
-                raise ValueError('Review checks must agree with the verdict')
+                raise PydanticCustomError('review_checks_disagree_with_verdict', 'Review checks must agree with the verdict',
+                    {'provider_requirement': 'Make every assessment passed value consistent with the cited issues; '
+                        'do not output derived verdict fields.'})
         return self
 
 

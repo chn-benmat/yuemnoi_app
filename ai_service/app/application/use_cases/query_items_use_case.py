@@ -70,7 +70,8 @@ class QueryItemsUseCase:
         fresh_items = await self._item_repo.get_all_items(refresh=True)
         fresh_snapshot = catalog_snapshot(fresh_items)
         fresh_map = {item.id: item for item in fresh_items}
-        fields = {"id", "name", "category", "price", "type", "rates", "status", "description"}
+        fields = {"id", "name", "category", "price", "type", "rates", "status", "description",
+                  "damage_fee", "late_return_fee", "damage_terms"}
         for selected in plan.selected_items:
             if selected.id not in fresh_map or (
                 id_map[selected.id].model_dump(include=fields) != fresh_map[selected.id].model_dump(include=fields)
@@ -93,7 +94,8 @@ class QueryItemsUseCase:
         fresh = await self._item_repo.get_all_items(refresh=True)
         snapshot = catalog_snapshot(fresh)
         fresh_map = {item.id: item for item in fresh}
-        fields = {"id", "name", "category", "price", "type", "rates", "status", "description"}
+        fields = {"id", "name", "category", "price", "type", "rates", "status", "description",
+                  "damage_fee", "late_return_fee", "damage_terms"}
         for item in selection.items:
             if item.id not in fresh_map or item.model_dump(include=fields) != fresh_map[item.id].model_dump(include=fields):
                 raise GuidanceGenerationError("catalog_changed")

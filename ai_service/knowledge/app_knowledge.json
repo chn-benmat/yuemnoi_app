@@ -1,455 +1,716 @@
 {
   "schema_version": "1",
   "document_id": "yuemnoi.application_knowledge",
-  "version": "3-public-app-facts-2026-10-10",
+  "version": "4-app-policies-2026-11-30",
   "articles": [
     {
       "id": "platform.overview",
-      "title": "ภาพรวมบริการในแอป",
-      "content": "แอปใช้ค้นหาอุปกรณ์ ดูรายละเอียด ลงประกาศปล่อยเช่า สนทนากับผู้ให้เช่า ส่งคำขอเช่า และดูสถานะหรือประวัติการเช่าได้",
+      "title": "ภาพรวมบริการและบทบาทของยืมหน่อย",
+      "content": "ยืมหน่อยเป็นแพลตฟอร์มให้ค้นหาและลงประกาศปล่อยเช่าอุปกรณ์ คุยกับผู้ให้เช่าในแชต ส่งคำขอเช่า นัดรับ ชำระเงินตอนรับอุปกรณ์ และติดตามการคืน ผู้เช่าและผู้ให้เช่าเป็นคู่สัญญาเช่ากันเองและรับผิดชอบตามข้อตกลงของรายการนั้น ส่วนยืมหน่อยดูแลการให้บริการแพลตฟอร์ม",
       "sources": [
+        {
+          "title": "เงื่อนไขข้อ 1 บริการและบทบาท",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[0]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
         {
           "title": "หน้าค้นหาและรายละเอียด",
           "reference": "frontend/lib/features/home/presentation/pages/home_feed_view.dart",
           "locator": "_onItemTap; _buildSearchAndFilterSection",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
-        },
-        {
-          "title": "รายการเมนูโปรไฟล์",
-          "reference": "frontend/lib/features/profile/presentation/pages/profile/profile.dart",
-          "locator": "ProfileQuickActionsRow",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
-        },
-        {
-          "title": "คำขอเช่าผ่านแชท",
-          "reference": "frontend/lib/features/booking/presentation/pages/booking_request_page.dart",
-          "locator": "_submitBookingRequestToChat",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "14c749741b86690c21a73ecba22f0402e03af5bd9861b8e7846836099c465b81"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "0ae6e5aa718243ce9fbc9f8354e1008336c4ebd5b7f08c208ec1eeb29e1c69f8"
       }
     },
     {
       "id": "account.registration",
       "title": "การสมัครบัญชี",
-      "content": "สมัครสมาชิกโดยกรอกชื่อที่แสดง อีเมล เบอร์โทร รหัสผ่านและยืนยันรหัสผ่าน พร้อมเพิ่มรูปโปรไฟล์ได้",
+      "content": "สมัครสมาชิกโดยกรอกชื่อโปรไฟล์ อีเมล เบอร์โทรศัพท์ รหัสผ่านและยืนยันรหัสผ่าน พร้อมเพิ่มรูปโปรไฟล์ได้",
       "sources": [
         {
           "title": "แบบฟอร์มสมัครสมาชิก",
           "reference": "frontend/lib/features/auth/presentation/pages/register.dart",
-          "locator": "RegisterScreen; RegisterSuccess",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "locator": "RegisterScreen",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
           "title": "ข้อมูลที่ส่งเพื่อสมัคร",
           "reference": "frontend/lib/features/auth/data/datasources/auth_remote_data_source.dart",
           "locator": "AuthRemoteDataSource.register",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "1bb69d17868b68919257a3b6200bf15356a039c3ac0514f0e2ab5ad4e7133120"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "5474a11b70e8ecbfa14811ae5769cdb9752abe3877803b0e64cfde7e93ab34f1"
       }
     },
     {
       "id": "account.sign_in",
       "title": "การเข้าสู่ระบบ",
-      "content": "เข้าสู่ระบบด้วยอีเมลและรหัสผ่าน หรือเลือกเข้าสู่ระบบด้วยบัญชี Google",
+      "content": "เข้าสู่ระบบด้วยอีเมลและรหัสผ่าน หรือเลือกเข้าสู่ระบบด้วยบัญชี Google เปิดดูและค้นหาอุปกรณ์ได้โดยไม่ต้องเข้าสู่ระบบ แต่การลงประกาศ ส่งคำขอเช่า แชต และรายงานปัญหาต้องเข้าสู่ระบบ",
       "sources": [
         {
           "title": "เข้าสู่ระบบด้วยอีเมล",
           "reference": "frontend/lib/features/auth/data/datasources/auth_remote_data_source.dart",
           "locator": "AuthRemoteDataSource.login",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
           "title": "เข้าสู่ระบบ Google",
           "reference": "frontend/lib/features/auth/presentation/bloc/auth_bloc.dart",
           "locator": "_onGoogleLoginRequested",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "เงื่อนไขข้อ 2 คุณสมบัติผู้ใช้",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[1]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "54eaace7a7ab8ee028280ade1e5d57665e92bf865c9000e39fc77b5077d0cc8f"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "de2ea5ba07235a4b036b38b7f42d264b4cc8108b88a9e607f901e99d539cf389"
+      }
+    },
+    {
+      "id": "policy.identity_and_eligibility",
+      "title": "การยืนยันตัวตนก่อนเช่าหรือปล่อยเช่า",
+      "content": "ผู้เช่าและผู้ให้เช่าต้องมีบัตรประชาชนที่เจ้าหน้าที่อนุมัติแล้วและบันทึกเบอร์โทรติดต่อ ก่อนส่งคำขอเช่าหรือลงประกาศ ยื่นได้ที่ โปรไฟล์ › ตั้งค่าบัญชี › ข้อมูลบัตรประชาชน เจ้าหน้าที่ตรวจหลักฐานด้วยตนเองและอาจขอให้แก้ไขหรือส่งหลักฐานเพิ่ม หลักฐานยืนยันตัวตนไม่ถูกส่งให้ผู้ช่วย AI และไม่ควรส่งเอกสารยืนยันตัวตนทางแชต ผู้ทำรายการต้องมีความสามารถตามกฎหมายในการทำข้อตกลง",
+      "sources": [
+        {
+          "title": "เงื่อนไขข้อ 2-3 คุณสมบัติและการยืนยันตัวตน",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[1..2]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "เมนูข้อมูลบัตรประชาชน",
+          "reference": "frontend/lib/features/profile/presentation/pages/account/setting_account_screen.dart",
+          "locator": "ข้อมูลบัตรประชาชน",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "ตรวจบัตรและเบอร์โทรก่อนเช่า",
+          "reference": "supabase/migrations/20261128152610_identity_always_required.sql",
+          "locator": "guard_business_writes"
+        },
+        {
+          "title": "หลักฐานไม่ส่งให้ AI",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/privacy_policy_screen.dart",
+          "locator": "การยืนยันตัวตนและหลักฐาน",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "f94ec788581e50233ecb705bded11bdaee6030166e1ef79951700aa414903a1a"
       }
     },
     {
       "id": "catalog.discovery",
-      "title": "การค้นหาและเปิดรายละเอียดอุปกรณ์",
-      "content": "ค้นหาอุปกรณ์จากหน้าหลักหรือเลือกหมวดหมู่ แล้วแตะรายการเพื่อดูรายละเอียด ราคา หน่วยการเช่า และสถานะปัจจุบัน",
+      "title": "การค้นหา ดูรายละเอียด และรายการถูกใจ",
+      "content": "ค้นหาอุปกรณ์จากหน้าหลักหรือเลือกหมวดหมู่ แล้วแตะรายการเพื่อดูรายละเอียด ราคา หน่วยการเช่า ค่าปรับที่ผู้ให้เช่ากำหนด และสถานะปัจจุบัน ปุ่มหัวใจข้างช่องค้นหาเปิดหน้ารายการที่ถูกใจ ผลค้นหาเปลี่ยนตามสถานะของประกาศและความพร้อมให้เช่า",
       "sources": [
         {
-          "title": "การค้นหา หมวดหมู่ และแตะรายการ",
+          "title": "การค้นหา หมวดหมู่ และปุ่มถูกใจ",
           "reference": "frontend/lib/features/home/presentation/pages/home_feed_view.dart",
-          "locator": "_onItemTap; _buildSearchAndFilterSection; onCategorySelected",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "locator": "_buildSearchAndFilterSection; home-favorites-button",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
-          "title": "เส้นทางหน้ารายละเอียด",
-          "reference": "frontend/lib/core/navigation/app_routes.dart",
-          "locator": "itemDetail; openItemDetail",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "สรุปค่าปรับในหน้ารายละเอียด",
+          "reference": "frontend/lib/core/widgets/rental_penalty_summary.dart",
+          "locator": "RentalPenaltySummary",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "เงื่อนไขข้อ 12 การค้นหา",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[11]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "ce44ec817aa9070e17032a0a5e92f028a3a56fc5ebafd5b7785791fc526d425c"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "f77ae24544534dbbfa725c65ab9dfc3dbe339703f521496790d5dedfc9a7a028"
       }
     },
     {
       "id": "listing.create",
       "title": "การลงประกาศปล่อยเช่า",
-      "content": "เข้าสู่ระบบก่อนลงประกาศปล่อยเช่า แล้วกรอกชื่ออุปกรณ์ หมวดหมู่ คำอธิบาย หน่วยการเช่า ราคา และรูปภาพ",
+      "content": "เข้าสู่ระบบและผ่านการยืนยันตัวตนก่อนลงประกาศ แล้วกรอกชื่ออุปกรณ์ หมวดหมู่ คำอธิบาย ราคาต่อชั่วโมงหรือต่อวันอย่างน้อยหนึ่งแบบ และรูปภาพไม่เกิน 5 รูป ใส่ค่าปรับกรณีชำรุดและค่าปรับคืนเกินกำหนดได้ หรือเว้นว่างหากไม่มี ผู้ให้เช่าต้องมีสิทธิ์ให้เช่า ลงรูปและข้อมูลให้ตรงกับอุปกรณ์จริง ระบุสภาพ ตำหนิ อุปกรณ์ที่รวมมา และปรับสถานะประกาศให้ตรงกับความพร้อม",
       "sources": [
         {
-          "title": "หน้าลงประกาศและการเข้าสู่ระบบ",
-          "reference": "frontend/lib/features/rental_item/presentation/pages/add_rental_item.dart",
-          "locator": "initState; _submit; fields",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "ฟอร์มประกาศ",
+          "reference": "frontend/lib/features/rental_item/presentation/widgets/rental_item_editor.dart",
+          "locator": "ข้อมูลอุปกรณ์; ราคาเช่า; ค่าปรับ",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
-          "title": "การส่งประกาศ",
-          "reference": "frontend/lib/features/rental_item/data/datasources/rental_item_remote_data_source.dart",
-          "locator": "RentalItemRemoteDataSource.create",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "เงื่อนไขข้อ 4 หน้าที่ผู้ให้เช่า",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[3]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "429535180035e329df86fce89a90d194f2ae3d002f311d21dc3176924ef6bd9f"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "b95bdd8714f723f4f8b83c6236c362b5b8c583d7f9eabe448958b80e4f874bcd"
+      }
+    },
+    {
+      "id": "policy.prohibited_listings",
+      "title": "ของที่ห้ามลงประกาศ",
+      "content": "ห้ามลงประกาศของผิดกฎหมาย ของที่ได้มาโดยมิชอบ ของปลอม ของที่ถูกเรียกคืนเพราะไม่ปลอดภัย หรือของที่ผู้ลงประกาศไม่มีสิทธิ์ให้เช่า ยืมหน่อยอาจขอข้อมูลเพิ่ม ซ่อนประกาศ จำกัดบางฟีเจอร์ หรือระงับบัญชีเมื่อพบเหตุที่ต้องตรวจสอบ ผู้ได้รับผลกระทบติดต่อเจ้าหน้าที่เพื่อขอทราบเหตุผลหรือส่งหลักฐานให้ทบทวนได้",
+      "sources": [
+        {
+          "title": "เงื่อนไขข้อ 4 และ 14",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[3]; _termsSections[13]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "b269fd68ea13d459804a42fbaa3b6b6e4f9732b7f1b4b0f188ba2cca7fd0cf4e"
       }
     },
     {
       "id": "messaging.owner",
       "title": "การติดต่อผู้ให้เช่าจากรายการอุปกรณ์",
-      "content": "เปิดหน้ารายละเอียดอุปกรณ์เพื่อเริ่มสนทนากับผู้ให้เช่า โดยต้องเข้าสู่ระบบก่อน ห้องสนทนานี้แยกจากแชทยืมหน่อย AI",
+      "content": "เปิดหน้ารายละเอียดอุปกรณ์เพื่อเริ่มสนทนากับผู้ให้เช่า โดยต้องเข้าสู่ระบบก่อน ห้องสนทนานี้แยกจากแชตยืมหน่อย AI ใช้แชตตกลงและบันทึกรายละเอียดการเช่า",
       "sources": [
         {
-          "title": "เริ่มแชทจากรายละเอียดอุปกรณ์",
+          "title": "เริ่มแชตจากรายละเอียดอุปกรณ์",
           "reference": "frontend/lib/features/item_detail/presentation/pages/item_detail.dart",
-          "locator": "AuthGuard.requireAuth; getOrCreateConversation; openConversation",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "locator": "AuthGuard.requireAuth; getOrCreateConversation",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "เงื่อนไขข้อ 11 แชต",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[10]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-10",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "283ef442fedd3c23691d56cdef5abb5b76ebc4c49829273b0f102d208a5b2b0a"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "08621b79c5d8181af68bffdb87d3412f442185c72909eb8b2bec4fa235d5b630"
       }
     },
     {
       "id": "rental.request_in_chat",
-      "title": "การส่งคำขอเช่าเข้าแชท",
-      "content": "ระบุอุปกรณ์ หน่วยการเช่า ช่วงวันหรือเวลา และสถานที่นัดพบ แล้วตรวจสรุปก่อนส่งคำขอเข้าแชท การส่งคำขอยังไม่ใช่การยืนยันว่าจองหรือชำระเงินสำเร็จ",
+      "title": "การส่งคำขอเช่า",
+      "content": "เปิดคำขอเช่าจากแชตกับผู้ให้เช่า ระบุหน่วยการเช่า ช่วงวันหรือเวลา จุดนัดรับ และวิธีชำระเป็นเงินสดหรือพร้อมเพย์ แล้วตรวจสรุปยอดก่อนส่ง การส่งคำขอยังไม่ใช่การจองที่ยืนยันแล้ว ให้รอผู้ให้เช่าตอบรับและสถานะในแอปแสดงว่ายืนยันแล้วก่อนวางแผนไปรับอุปกรณ์ หากตกลงเปลี่ยนรายละเอียด ให้บันทึกข้อตกลงไว้ในแชตและอัปเดตรายการเมื่อทำได้",
       "sources": [
         {
-          "title": "เปิดคำขอเช่าจากแชท",
+          "title": "เปิดคำขอเช่าจากแชต",
           "reference": "frontend/lib/features/chat/presentation/pages/chat_detail.dart",
           "locator": "_openBookingRequest",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
-          "title": "รายละเอียดและการส่งการ์ดคำขอ",
-          "reference": "frontend/lib/features/booking/presentation/pages/booking_request_page.dart",
-          "locator": "_submitBookingRequestToChat; confirmation sheet",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "วิธีชำระในคำขอ",
+          "reference": "frontend/lib/features/booking/presentation/widgets/booking_payment_method_card.dart",
+          "locator": "cash; promptpay",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
-          "title": "เส้นทางคำขอเช่า",
-          "reference": "frontend/lib/core/navigation/app_routes.dart",
-          "locator": "booking route constructs BookingRequestPage",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "เงื่อนไขข้อ 5 การขอเช่า",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[4]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "30b8f2a2c5df49bf382cb6118dc55e396e711d37b7ffce76dff08eb077469ef4"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "27bfaf7dbc989c5fa836ecf885f2e13e79c40c560cf76c12ef318d7cb0181d29"
       }
     },
     {
       "id": "rental.confirmation",
-      "title": "การตรวจรายละเอียดนัดรับและส่งรายการเช่า",
-      "content": "ตรวจรายละเอียดอุปกรณ์ วันเวลา และสถานที่นัดรับก่อนยืนยันคำขอ โดยเวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม ราคาและความพร้อมให้ตรวจจากรายการและผลยืนยันปัจจุบัน",
+      "title": "การตรวจรายละเอียดก่อนยืนยันคำขอ",
+      "content": "ก่อนยืนยัน ให้ตรวจอุปกรณ์ วันและเวลารับคืน จุดนัดพบ ยอดค่าเช่า วิธีชำระ ค่าปรับ และเงื่อนไขเฉพาะของรายการ เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม ราคาและความพร้อมให้ตรวจจากรายการและผลยืนยันปัจจุบัน",
       "sources": [
         {
-          "title": "หน้าตรวจรายละเอียดและสร้างข้อมูลคำขอ",
+          "title": "หน้าตรวจรายละเอียด",
           "reference": "frontend/lib/features/booking/presentation/pages/booking_confirmation_page.dart",
-          "locator": "_buildRentalDraft; _showSuccess",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "locator": "_buildRentalDraft",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
-          "title": "การส่งรายการเช่า",
-          "reference": "frontend/lib/features/booking/data/datasources/rental_request_remote_data_source.dart",
-          "locator": "RentalRequestRemoteDataSource.submit",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
-        },
-        {
-          "title": "ตรวจสิทธิ์และช่วงเวลา",
-          "reference": "backend/internal/ports/rental_handler.go",
-          "locator": "CreateRentalOrder",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "เงื่อนไขข้อ 5",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[4]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "026b247100f9186cfd47defc9999ccf0fcd4a39bf26b14a0a6baff9089fde1b8"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "ae2bd520328835b25a3e1b930728e5bec1eff7c20b38347e6bd2c15960987d44"
       }
     },
     {
-      "id": "rental.handover_return",
-      "title": "การยืนยันส่งมอบและรับคืน",
-      "content": "การเช่ามีขั้นตอนให้ผู้เกี่ยวข้องยืนยันส่งมอบอุปกรณ์และยืนยันรับคืน ส่วนค่าปรับ ความรับผิดชอบเมื่อของเสีย และเงื่อนไขคืนเงินยังไม่มีข้อมูลที่ยืนยันได้",
+      "id": "rental.queue",
+      "title": "คิวเช่าต่อ",
+      "content": "เมื่ออุปกรณ์มีผู้เช่าอยู่ ขอเข้าคิวเช่าต่อจากแชตได้ การเข้าคิวเป็นการแสดงความสนใจ ยังไม่ใช่การจอง เมื่อได้สิทธิ์จากคิว ให้กดยืนยันสิทธิ์และนัดรับในการ์ดคิวภายในเวลาที่แอปแสดงก่อน แล้วจึงส่งคำขอเช่าจากการ์ดคิว",
       "sources": [
         {
-          "title": "คำสั่งส่งมอบและคืน",
-          "reference": "backend/internal/ports/rental_handler.go",
-          "locator": "HandoverRental; ReturnRental",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "การ์ดคิวในแชต",
+          "reference": "frontend/lib/features/chat/presentation/widgets/rental_queue_card.dart",
+          "locator": "ยืนยันสิทธิ์และนัดรับ; RentalQueueStatus.accepted",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
-          "title": "ตรวจสิทธิ์และสถานะรายการ",
-          "reference": "backend/internal/adapters/supabase/rental_repository.go",
-          "locator": "UpdateRentalStatus",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "API คิว",
+          "reference": "backend/internal/ports/rental_queue_handler.go",
+          "locator": "RentalQueue",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "เงื่อนไขข้อ 5",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[4]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "d9639cdbf59ccf4f593c1291bf16a5598b970516fccdac96e1bf9f68a05bd798"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "ed9bfaaf44575dfe0a0e1cbf391e523fcefd41ec35545114ba765673b8447956"
       }
     },
     {
-      "id": "profile.rental_management",
-      "title": "เมนูจัดการรายการของผู้ใช้",
-      "content": "หน้าโปรไฟล์มีเมนูอุปกรณ์ของฉัน รายได้ สถานะการเช่า รายการถูกใจ และประวัติการเช่า",
+      "id": "payment.methods",
+      "title": "วิธีชำระค่าเช่า",
+      "content": "ชำระค่าเช่าเมื่อถึงเวลานัดรับ ให้ผู้ให้เช่าโดยตรงด้วยเงินสดหรือโอนพร้อมเพย์ตามวิธีที่ระบุในคำขอ หากใช้พร้อมเพย์ ผู้ให้เช่าแสดง QR ให้สแกนหลังตรวจอุปกรณ์ ผู้เช่าตรวจชื่อผู้รับและยอดในแอปธนาคารก่อนโอน ผู้ให้เช่าตรวจยอดที่ได้รับจริงก่อนกดยืนยันรับเงิน และตั้งบัญชีรับเงินได้ที่ โปรไฟล์ › ตั้งค่าบัญชี › แก้ไขพร้อมเพย์ ไม่ต้องกรอกรหัสผ่านหรือ OTP ของธนาคารในแอป",
       "sources": [
         {
-          "title": "เมนูรายการในโปรไฟล์",
-          "reference": "frontend/lib/features/profile/presentation/pages/profile/profile.dart",
-          "locator": "ProfileQuickActionsRow",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
-        }
-      ],
-      "reviewed_at": "2026-10-03",
-      "status": "approved",
-      "approval": {
-        "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "24f059bb47d05724d6f010137ccf572a3a003f1bc9b1afbc00850973ae45fb98"
-      }
-    },
-    {
-      "id": "support.navigation_and_ai",
-      "title": "หน้าช่วยเหลือและแชท AI",
-      "content": "เปิดเมนูติดต่อและคำถามที่พบบ่อยจากหน้าโปรไฟล์ได้ แชทยืมหน่อย AI แยกจากห้องสนทนากับผู้ให้เช่า ข้อมูลติดต่อเจ้าหน้าที่และเวลาบริการยังไม่มีข้อมูลที่ยืนยันได้",
-      "sources": [
-        {
-          "title": "เมนูช่วยเหลือ",
-          "reference": "frontend/lib/features/profile/presentation/pages/profile/profile.dart",
-          "locator": "openContact; openFaq",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "เงื่อนไขข้อ 6 ค่าเช่าและการชำระเงิน",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[5]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
-          "title": "หน้า AI และหน้าสนทนา",
-          "reference": "frontend/lib/core/navigation/app_routes.dart",
-          "locator": "chatbot; chatDetail",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "ข้อมูลการชำระเงินพร้อมเพย์",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/privacy_policy_screen.dart",
+          "locator": "ข้อมูลการชำระเงินพร้อมเพย์",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "เมนูพร้อมเพย์",
+          "reference": "frontend/lib/features/profile/presentation/pages/account/setting_account_screen.dart",
+          "locator": "แก้ไขพร้อมเพย์",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "ยืนยันรับเงินตอนส่งมอบ",
+          "reference": "backend/internal/ports/router.go",
+          "locator": "handover-payment",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-10",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "f300941990877410267c7dba245123ee9c0adf622be6a0c0a00628f27e03e05f"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "63c24031c66314226d5418899e20cfe7d687983f12c03eea22c756ae06203f2d"
       }
     },
     {
       "id": "wallet.current_implementation",
-      "title": "ข้อจำกัดของกระเป๋าเงินที่ตรวจพบ",
-      "content": "กระเป๋าเงินในแอปยังเป็นระบบจำลอง จึงยังใช้ยืนยันการรับหรือเติมเงินจริงไม่ได้",
+      "title": "กระเป๋าเงินและการเติมเงิน",
+      "content": "การชำระค่าเช่าไม่ได้ผ่านกระเป๋าเงินในแอป และแอปยังไม่รองรับการเติมเงินหรือถอนเงินจริง ยอดเงินในหน้ากระเป๋าเงินแบบจำลองไม่ใช่เงินจริง ค่าเช่าชำระให้ผู้ให้เช่าโดยตรงด้วยเงินสดหรือพร้อมเพย์ตอนนัดรับ",
       "sources": [
         {
           "title": "กระเป๋าเงินและการเติมเงินจำลอง",
           "reference": "frontend/lib/features/wallet/presentation/bloc/wallet_cubit.dart",
           "locator": "fetchWallet; topUp",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "คำถามที่พบบ่อยเรื่องสถานะแอป",
+          "reference": "frontend/lib/features/profile/presentation/pages/support/faq_screen.dart",
+          "locator": "สถานะของแอปพลิเคชัน",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "วิธีชำระในคำขอ",
+          "reference": "frontend/lib/features/booking/presentation/widgets/booking_payment_method_card.dart",
+          "locator": "cash; promptpay",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
+      "reviewed_at": "2026-11-30",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-10-10T03:39:04.389373+07:00",
-        "content_sha256": "40c71324d236a8b1aa378b7b33fb691f6a23e047df579f2bf53a7d67821a5da7"
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "8fd9077cec70932c5115205906e39afd9d40cb9a223d52518b2248bbbb62eb92"
+      }
+    },
+    {
+      "id": "policy.fees",
+      "title": "ยอดค่าเช่าและค่าธรรมเนียม",
+      "content": "ยอดที่ต้องชำระคิดตามราคาของหน่วยการเช่าและช่วงเวลาที่เลือก ให้ตรวจยอดรวมในสรุปคำขอก่อนยืนยัน เงื่อนไขการให้บริการไม่ได้กำหนดค่าธรรมเนียมแพลตฟอร์ม และห้ามเรียกเก็บค่าใช้จ่ายที่ไม่ได้ตกลงกันหรือไม่มีสิทธิตามกฎหมาย",
+      "sources": [
+        {
+          "title": "เงื่อนไขข้อ 6",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[5]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "fdf47094cb5d0e6f2162a88816f9178ca02494a1a3e28470aeaa6534d53d591e"
       }
     },
     {
       "id": "policy.deposit",
-      "title": "มัดจำ",
-      "content": "ยังไม่มีเอกสารที่เจ้าของอนุมัติเรื่องจำนวนมัดจำ วิธีเรียกเก็บ การยกเว้น หรือคืนมัดจำ ไม่อนุมานอัตราจากราคาเช่าหรือจากรายการตัวอย่าง",
-      "sources": [],
-      "reviewed_at": "2026-10-03",
-      "status": "unverified",
-      "approval": null
+      "title": "เงินมัดจำ",
+      "content": "เงื่อนไขการให้บริการไม่ได้กำหนดอัตรามัดจำกลาง หากคู่เช่าตกลงเก็บมัดจำหรือค่าใช้จ่ายเพิ่มเติม ต้องระบุยอด เหตุที่เรียกเก็บ และเงื่อนไขการคืนให้ชัดเจนก่อนยืนยันรายการ",
+      "sources": [
+        {
+          "title": "เงื่อนไขข้อ 6",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[5]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "69b365d6401bcd3a0ed95e7d1129ebc6e004552109e7bfea120ce99ec8e5281e"
+      }
     },
     {
-      "id": "policy.fees",
-      "title": "ค่าธรรมเนียม",
-      "content": "ยังไม่มีเอกสารที่เจ้าของอนุมัติเรื่องค่าธรรมเนียมแพลตฟอร์ม ค่าบริการ หรือฐานการคำนวณยอดรวม ไม่อนุมานจากราคาใน UI",
-      "sources": [],
-      "reviewed_at": "2026-10-03",
-      "status": "unverified",
-      "approval": null
-    },
-    {
-      "id": "policy.cancellation_refund",
-      "title": "ยกเลิกและคืนเงิน",
-      "content": "ยังไม่มีเอกสารที่เจ้าของอนุมัติเรื่องระยะเวลายกเลิก ผู้มีสิทธิ์ยกเลิก และอัตราหรือระยะเวลาคืนเงิน การมีสถานะ cancelled ในโค้ดไม่ใช่นโยบายคืนเงิน",
-      "sources": [],
-      "reviewed_at": "2026-10-03",
-      "status": "unverified",
-      "approval": null
-    },
-    {
-      "id": "policy.damage",
-      "title": "ความเสียหายและข้อพิพาท",
-      "content": "ยังไม่มีเอกสารที่เจ้าของอนุมัติเรื่องผู้รับผิดชอบความเสียหาย หลักฐานตรวจสภาพ วงเงินชดใช้ หรือขั้นตอนข้อพิพาท",
-      "sources": [],
-      "reviewed_at": "2026-10-03",
-      "status": "unverified",
-      "approval": null
-    },
-    {
-      "id": "policy.late_return",
-      "title": "การคืนล่าช้า",
-      "content": "ยังไม่มีเอกสารที่เจ้าของอนุมัติเรื่องช่วงผ่อนผัน ค่าปรับ หรือการขยายระยะเวลาเช่า",
-      "sources": [],
-      "reviewed_at": "2026-10-03",
-      "status": "unverified",
-      "approval": null
+      "id": "rental.handover_return",
+      "title": "การนัดรับ ส่งมอบ และรับคืนอุปกรณ์",
+      "content": "ยืนยันเวลาและสถานที่กับคู่เช่า และแจ้งอีกฝ่ายทันทีเมื่อไปตามนัดไม่ได้ ก่อนชำระและรับอุปกรณ์ ให้ตรวจรุ่น อุปกรณ์ประกอบ ตำหนิเดิม และทดลองใช้เท่าที่ปลอดภัย หากสภาพไม่ตรงประกาศ ให้แจ้งคู่เช่าแล้วใช้ขั้นตอนแจ้งปัญหาหรือยกเลิกพร้อมหลักฐาน ตอนคืน ผู้เช่าคืนพร้อมส่วนประกอบตามจุดและเวลาที่ตกลง ผู้ให้เช่าตรวจสภาพแล้วกดยืนยันรับคืน",
+      "sources": [
+        {
+          "title": "เงื่อนไขข้อ 7 และ 10",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[6]; _termsSections[9]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "ขั้นตอนรับคืน",
+          "reference": "backend/internal/ports/router.go",
+          "locator": "return-session; return-inspection; return-confirmation",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "62cfbf76987f3667aefe35ec4389a46f5e464890067bfd36fa930c68d35de1b8"
+      }
     },
     {
       "id": "policy.delivery",
-      "title": "รับส่งอุปกรณ์",
-      "content": "ยังไม่มีเอกสารที่เจ้าของอนุมัติว่ามีบริการขนส่ง พื้นที่ให้บริการ ผู้รับผิดชอบ และค่าบริการ การเลือกจุดนัดพบไม่ใช่หลักฐานของบริการขนส่ง",
-      "sources": [],
-      "reviewed_at": "2026-10-03",
-      "status": "unverified",
-      "approval": null
-    },
-    {
-      "id": "policy.identity_and_eligibility",
-      "title": "ยืนยันตัวตนและคุณสมบัติผู้ใช้งาน",
-      "content": "ยังไม่มีเอกสารที่เจ้าของอนุมัติเรื่อง KYC เอกสารที่ต้องใช้ อายุผู้เช่า หรือข้อจำกัดบทบาท การสมัครบัญชี เข้าสู่ระบบ และ OTP ไม่ใช่หลักฐานว่าผ่าน KYC",
+      "title": "การรับส่งอุปกรณ์",
+      "content": "ขั้นตอนเช่าในแอปใช้การนัดรับและคืนที่จุดนัดพบที่คู่เช่าตกลงกัน เงื่อนไขการให้บริการไม่ได้ระบุบริการขนส่งของแพลตฟอร์ม หากตกลงวิธีรับส่งอื่น ให้บันทึกข้อตกลงไว้ในแชต",
       "sources": [
         {
-          "title": "FAQ ที่ยังต้องตรวจนโยบาย",
-          "reference": "frontend/lib/features/profile/presentation/pages/support/faq_screen.dart",
-          "locator": "registration; renter/lender requirements",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
-        }
-      ],
-      "reviewed_at": "2026-10-03",
-      "status": "unverified",
-      "approval": null
-    },
-    {
-      "id": "policy.terms_and_privacy",
-      "title": "เงื่อนไขบริการและความเป็นส่วนตัว",
-      "content": "หน้าเงื่อนไขและความเป็นส่วนตัวที่ตรวจมีข้อความ placeholder จึงยังไม่มีเนื้อหาที่ใช้ยืนยันข้อตกลงหรือการจัดการข้อมูลส่วนบุคคลได้ ต้องได้รับเอกสารฉบับใช้งานจริงที่เจ้าของอนุมัติ",
-      "sources": [
-        {
-          "title": "หน้าเงื่อนไขที่เป็น placeholder",
+          "title": "เงื่อนไขข้อ 5 และ 7",
           "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
-          "locator": "Lorem Ipsum body",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "locator": "_termsSections[4]; _termsSections[6]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
-          "title": "หน้าความเป็นส่วนตัวที่เป็น placeholder",
-          "reference": "frontend/lib/features/profile/presentation/pages/legal/privacy_policy_screen.dart",
-          "locator": "Lorem Ipsum body",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "หน้านัดรับ",
+          "reference": "frontend/lib/features/booking/presentation/pages/pickup_details_page.dart",
+          "locator": "PickupDetailsPage",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
-      "status": "unverified",
-      "approval": null
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "cb4c0a169de7684d2fb5fcb559198a40947913c72b916e288b5534cd9ea829ce"
+      }
+    },
+    {
+      "id": "policy.late_return",
+      "title": "กติกาทั่วไปเรื่องคืนล่าช้าและการขอต่อเวลา (ยอดค่าปรับของแต่ละอุปกรณ์อยู่ในข้อมูลประกาศ)",
+      "content": "ผู้ให้เช่ากำหนดค่าปรับคืนเกินกำหนดเป็นบาทต่อครั้งในประกาศได้ หรือไม่กำหนดก็ได้ ค่าปรับที่ใช้กับการเช่าคือค่าที่บันทึกไว้ในคำขอตอนส่ง ดูได้ในสรุปคำขอของรายการนั้น ส่วนค่าในหน้ารายละเอียดอุปกรณ์ใช้กับคำขอใหม่ หากต้องการต่อเวลา ให้ติดต่อผู้ให้เช่าก่อนครบกำหนด การต่อเวลาต้องได้รับการยืนยันพร้อมวันคืนและค่าเช่าที่ตกลงใหม่ หากยังไม่ได้รับการยืนยัน ให้คืนตามกำหนดเดิม",
+      "sources": [
+        {
+          "title": "เงื่อนไขข้อ 8",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[7]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "ฟิลด์ค่าปรับคืนเกินกำหนด",
+          "reference": "frontend/lib/features/rental_item/presentation/widgets/rental_item_editor.dart",
+          "locator": "late-return-fee",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "สรุปค่าปรับ",
+          "reference": "frontend/lib/core/widgets/rental_penalty_summary.dart",
+          "locator": "RentalPenaltySummary",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "67d1296393ccb50fbe3e164ca6eb5a5b6001ef1d57231dfaad4ad70d16859ff0"
+      }
+    },
+    {
+      "id": "policy.damage",
+      "title": "กติกาทั่วไปเรื่องความเสียหายและค่าปรับกรณีชำรุด (ยอดค่าปรับของแต่ละอุปกรณ์อยู่ในข้อมูลประกาศ)",
+      "content": "ผู้ให้เช่ากำหนดค่าปรับกรณีชำรุดเป็นบาทต่อครั้งและเงื่อนไขกรณีชำรุดในประกาศได้ การเช่าแต่ละครั้งใช้ค่าปรับที่บันทึกไว้ในคำขอตอนส่ง ผู้เช่าต้องใช้และเก็บรักษาอุปกรณ์ตามคู่มือ ห้ามดัดแปลงหรือให้เช่าช่วงโดยไม่ได้รับอนุญาต ตอนรับคืน ทั้งสองฝ่ายตรวจสภาพเทียบกับตอนส่งมอบและเก็บหลักฐาน ผู้ให้เช่าบันทึกรายงานชำรุดหรือคืนล่าช้าในขั้นตอนรับคืน เมื่อมียอดค่าปรับและผู้ให้เช่าตั้งบัญชีพร้อมเพย์ไว้แล้ว จึงสร้าง QR รับค่าปรับได้ การเรียกค่าเสียหายต้องระบุรายการ เหตุผล และหลักฐาน โดยคำนึงถึงสภาพเดิมและการสึกหรอจากการใช้งานปกติ",
+      "sources": [
+        {
+          "title": "เงื่อนไขข้อ 8 และ 10",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[7]; _termsSections[9]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "ค่าปรับที่บันทึกกับการเช่า",
+          "reference": "frontend/lib/features/rental_return/data/datasources/rental_return_remote_data_source.dart",
+          "locator": "return_penalty_terms",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "รายงานค่าปรับตอนคืน",
+          "reference": "backend/internal/ports/rental_return_penalty.go",
+          "locator": "SaveRentalReturnPenalty; GetRentalReturnPenaltyQR",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "23630e3cdb1fcbf1cc9adb8204f5a45092fc032a62074ac26befe55ca802d63d"
+      }
+    },
+    {
+      "id": "policy.cancellation_refund",
+      "title": "การยกเลิก การไม่มาตามนัด และการคืนเงิน",
+      "content": "เมื่อจำเป็นต้องยกเลิก ให้แจ้งอีกฝ่ายโดยเร็วและใช้เมนูยกเลิกตามสถานะที่แอปเปิดให้ทำได้ โดยระบุเหตุผลและแนบรูปหลักฐาน 1-5 รูป หากทำจากรายการไม่ได้ ให้ติดต่อเจ้าหน้าที่พร้อมข้อมูลการเช่า กรณีไม่มาตามนัด ให้บันทึกการติดต่อและเหตุการณ์ไว้ การเปลี่ยนสถานะเป็นยกเลิกไม่ได้โอนเงินคืนโดยอัตโนมัติ ยอดที่ชำระตรงให้คู่เช่าให้ตรวจกับผู้รับเงินตามเงื่อนไขที่ตกลงและเก็บหลักฐาน",
+      "sources": [
+        {
+          "title": "เงื่อนไขข้อ 9",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[8]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "การยกเลิกต้องมีรูปหลักฐาน",
+          "reference": "backend/internal/ports/rental_lifecycle_handler.go",
+          "locator": "CancelRental; rentalEvidenceImages(c, 1, 5)",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "7fb6fee3fa1beac227c5fba492b679cc52317db4dada825a3d8e8c05f77b56ec"
+      }
+    },
+    {
+      "id": "profile.rental_management",
+      "title": "เมนูจัดการรายการของผู้ใช้",
+      "content": "หน้าโปรไฟล์มีเมนูอุปกรณ์ของฉัน รายได้ สถานะการเช่า และประวัติการเช่า พร้อมเมนูตั้งค่าบัญชี ศูนย์ความเป็นส่วนตัว ศูนย์ช่วยเหลือ และเงื่อนไขและนโยบาย",
+      "sources": [
+        {
+          "title": "เมนูโปรไฟล์",
+          "reference": "frontend/lib/features/profile/presentation/pages/profile/profile.dart",
+          "locator": "ProfileQuickActionsRow; settings sections",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "c83f587b384c0b4099b9458cba8e453ca43bc4201e45031c0a2782dcf98e2635"
+      }
+    },
+    {
+      "id": "account.deletion",
+      "title": "การลบบัญชี",
+      "content": "ไปที่ โปรไฟล์ › ศูนย์ความเป็นส่วนตัว › ลบบัญชีผู้ใช้ ต้องจัดการรายการเช่าที่ค้างให้เสร็จก่อน เมื่อส่งคำขอแล้ว โปรไฟล์และประกาศจะถูกซ่อนและออกจากระบบ เข้าสู่ระบบเพื่อกู้คืนบัญชีได้ภายใน 30 วันนับจากวันที่ขอลบ หลังครบกำหนดระบบจะลบบัญชี ส่วนประวัติการเช่าที่คู่เช่ายังต้องใช้จะเก็บไว้โดยนำข้อมูลที่ระบุตัวออก",
+      "sources": [
+        {
+          "title": "นโยบายความเป็นส่วนตัว วิธีลบบัญชี",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/privacy_policy_screen.dart",
+          "locator": "วิธีลบบัญชีและข้อมูลของคุณ",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "เงื่อนไขข้อ 13",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[12]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "API ลบและกู้คืนบัญชี",
+          "reference": "backend/internal/ports/account_deletion.go",
+          "locator": "schedule; restore",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "2c51bad1e3468715a40a7f33a84da9780bdcb721543260735616e6506d9f28cb"
+      }
+    },
+    {
+      "id": "policy.privacy",
+      "title": "ข้อมูลส่วนบุคคลและความเป็นส่วนตัว",
+      "content": "ยืมหน่อยเก็บข้อมูลบัญชี ข้อมูลการเช่า ข้อความแชต ข้อมูลทางเทคนิค และหลักฐานยืนยันตัวตนเท่าที่จำเป็นต่อการให้บริการ ความปลอดภัย และหน้าที่ตามกฎหมาย ภายใต้พระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 ผู้ใช้ขอเข้าถึง แก้ไข ลบ จำกัด หรือคัดค้านการใช้ข้อมูล และถอนความยินยอมได้ตามเงื่อนไขของกฎหมาย อ่านฉบับเต็มได้ที่ โปรไฟล์ › เงื่อนไขและนโยบาย › นโยบายความเป็นส่วนตัว",
+      "sources": [
+        {
+          "title": "นโยบายความเป็นส่วนตัว",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/privacy_policy_screen.dart",
+          "locator": "_privacyPolicySections",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "เมนูเงื่อนไขและนโยบาย",
+          "reference": "frontend/lib/features/profile/presentation/pages/profile/profile.dart",
+          "locator": "เงื่อนไขและนโยบาย",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "405f8c0ef178b7c88e5adecd2b43e44b772024b3acec08b02c83864212f4210b"
+      }
+    },
+    {
+      "id": "support.navigation_and_ai",
+      "title": "แชตยืมหน่อย AI และข้อควรระวัง",
+      "content": "แชตยืมหน่อย AI ช่วยค้นหาและเปรียบเทียบอุปกรณ์ และแยกจากห้องสนทนากับผู้ให้เช่า ข้อมูลจาก AI อาจคลาดเคลื่อนหรือไม่เป็นปัจจุบัน ให้ตรวจราคา ความพร้อม และข้อกำหนดกับผู้ให้เช่าก่อนตัดสินใจ ข้อความที่ส่งอาจถูกประมวลผลโดยผู้ให้บริการโมเดล AI จึงไม่ควรส่งรหัสผ่าน OTP เลขบัตรประชาชน ข้อมูลบัญชีธนาคาร หรือข้อมูลส่วนบุคคลของผู้อื่นในแชต AI",
+      "sources": [
+        {
+          "title": "เงื่อนไขข้อ 12 คำแนะนำ AI",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[11]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "การใช้งานผู้ช่วย AI",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/privacy_policy_screen.dart",
+          "locator": "การใช้งานผู้ช่วย AI",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "หน้า AI และหน้าสนทนา",
+          "reference": "frontend/lib/core/navigation/app_routes.dart",
+          "locator": "chatbot; chatDetail",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        }
+      ],
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "fbdd792866fb84ff8911ddfbff473f390b6e0a7407f54dc10106f29a8e48ffb3"
+      }
     },
     {
       "id": "operations.support_and_availability",
-      "title": "ช่องทางติดต่อ เวลาบริการ และสถานะระบบ",
-      "content": "ยังไม่ได้รับการยืนยันข้อมูลติดต่อเจ้าหน้าที่ เวลาบริการ หรือสถานะระบบจริง ไม่ใช้หมายเลขหรืออีเมลที่ฝังใน UI เป็นข้อมูลอนุมัติ และไม่อ้างว่าระบบเปิดให้บริการตลอดเวลา",
+      "title": "การติดต่อเจ้าหน้าที่ รายงานปัญหา และข้อพิพาท",
+      "content": "ติดต่อเจ้าหน้าที่ได้ที่ โปรไฟล์ › ศูนย์ช่วยเหลือ › ติดต่อเจ้าหน้าที่ ซึ่งมีช่องทาง Messenger อีเมล และโทรศัพท์ พร้อมเวลาให้บริการแสดงในหน้านั้น คำถามที่พบบ่อยอยู่ในศูนย์ช่วยเหลือ พบประกาศไม่เหมาะสมให้ใช้ปุ่มรายงานในหน้ารายละเอียดอุปกรณ์ หากมีข้อพิพาท ให้คุยกับคู่เช่าในแชตก่อน ถ้าแก้ไม่ได้ให้ติดต่อเจ้าหน้าที่พร้อมรายการที่เกี่ยวข้อง วันเวลา ลำดับเหตุการณ์ และหลักฐานที่จำเป็น",
       "sources": [
         {
-          "title": "ข้อมูลติดต่อใน UI",
+          "title": "เงื่อนไขข้อ 16 ข้อร้องเรียน",
+          "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
+          "locator": "_termsSections[15]",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+        },
+        {
+          "title": "หน้าติดต่อเจ้าหน้าที่",
           "reference": "frontend/lib/features/profile/presentation/pages/support/contact_screen.dart",
-          "locator": "supportEmail; supportPhone",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "locator": "ContactScreen",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         },
         {
-          "title": "ข้อความสถานะใน FAQ",
-          "reference": "frontend/lib/features/profile/presentation/pages/support/faq_screen.dart",
-          "locator": "application status entry",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
+          "title": "ปุ่มรายงานอุปกรณ์",
+          "reference": "frontend/lib/features/item_detail/presentation/pages/item_detail.dart",
+          "locator": "รายงานปัญหาอุปกรณ์นี้",
+          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
         }
       ],
-      "reviewed_at": "2026-10-03",
-      "status": "unverified",
-      "approval": null
-    },
-    {
-      "id": "payment.production_methods",
-      "title": "การชำระและเติมเงินจริง",
-      "content": "ยังไม่มีเอกสารที่เจ้าของอนุมัติเรื่อง payment provider วิธีรับเงินจริง วิธีตรวจชำระ หรือการเติม/ถอนเงินจริง มีข้อความและ UI เกี่ยวกับการชำระแต่ไม่พอรับรองนโยบายหรือการทำธุรกรรมเงินจริง",
-      "sources": [
-        {
-          "title": "กระเป๋าเงินจำลอง",
-          "reference": "frontend/lib/features/wallet/presentation/bloc/wallet_cubit.dart",
-          "locator": "fetchWallet; topUp",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
-        },
-        {
-          "title": "ข้อความและตัวเลือกการชำระในหน้าจอง",
-          "reference": "frontend/lib/features/booking/presentation/pages/booking_confirmation_page.dart",
-          "locator": "payment method UI",
-          "revision": "a7e6c1e00659cea94065c23fee6b34280e8d71cb"
-        }
-      ],
-      "reviewed_at": "2026-10-03",
-      "status": "unverified",
-      "approval": null
+      "reviewed_at": "2026-11-30",
+      "status": "approved",
+      "approval": {
+        "approved_by": "user",
+        "approved_at": "2026-11-30T03:32:13+07:00",
+        "content_sha256": "2342b9bb26dada004d5580f3cd9e0a9dbae0368b0a21851ff48db5c6c3dc37fb"
+      }
     }
   ]
 }

@@ -2,7 +2,7 @@
 import json
 from app.domain.entities.chat_result import QuestionnaireAnswer
 from app.application.services.conversation_context import conversation_context
-from app.application.services.catalog_guidance import catalog_snapshot,compact_catalog
+from app.application.services.catalog_guidance import catalog_snapshot,compact_catalog,presented_catalog
 from app.domain.entities.clarification import QuestionStep
 
 
@@ -55,8 +55,11 @@ def request_evidence(request, limits):
     return data
 
 
-def catalog_evidence(catalog,draft):
+def catalog_evidence(catalog,draft,presentation=None):
     snapshot=catalog_snapshot(catalog)
+    if presentation:
+        # ขั้นแก้และขั้นตรวจต้องเห็นราคาแสดงผลชุดเดียวกับผู้เขียน เพื่ออ้าง/ตรวจ token *_display ได้
+        snapshot=presented_catalog(snapshot,catalog,presentation)
     cited={item.id for item in draft.items}
     cited.update(ref.id for ref in draft.references if ref.kind=='catalog')
     if not cited:

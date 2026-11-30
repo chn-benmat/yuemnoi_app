@@ -39,7 +39,7 @@ class ResponseReviewService:
         self.review_schema = review_schema
 
     async def execute(self, request, draft, writers, catalog, articles, web, *, recovery_request=None, catalog_summary=None,
-                      choice_evidence=None):
+                      choice_evidence=None, presentation=None):
         if not writers or any(writer is None for writer in writers):
             raise GuidanceGenerationError("review_provenance_unavailable")
         data = draft.model_dump(mode="json")
@@ -64,15 +64,20 @@ class ResponseReviewService:
         def validate(review):
             for assessment in review.assessments:
                 if any(path not in draft_paths for path in assessment.field_paths):
-                    raise PydanticCustomError('review_unknown_assessment_path','Assessment must reference an existing original draft field or collection')
+                    raise PydanticCustomError('review_unknown_assessment_path','Assessment must reference an existing original draft field or collection',
+                        {'provider_requirement': 'Every assessment field_paths entry must be copied from assessment_field_paths or be an existing pointer inside the draft.'})
             for issue in review.issues:
                 if issue.field_path not in fields or issue.quoted_text not in fields[issue.field_path]:
-                    raise PydanticCustomError("review_unknown_text_span", "Review issue must cite an exact draft span")
+                    raise PydanticCustomError("review_unknown_text_span", "Review issue must cite an exact draft span",
+                        {"provider_requirement": "Each issue field_path must point to a visible draft string and quoted_text must be copied verbatim as one contiguous substring of that string; when unsure, quote the whole string."})
             if review.semantic_pass and review.neutral_voice_pass:
                 if review.checks is None or not all(review.checks.model_dump().values()):
-                    raise PydanticCustomError('review_positive_requires_all_checks', 'An approval must assess all quality checks')
+                    raise PydanticCustomError('review_positive_requires_all_checks', 'An approval must assess all quality checks',
+                        {'provider_requirement': 'An approval needs every named assessment passed; if any assessment fails, '
+                            'mark it failed and report a matching issue.'})
                 if sorted(review.reviewed_surface_groups) != groups:
-                    raise PydanticCustomError('review_surface_coverage_incomplete', 'An approval must cover every visible surface group')
+                    raise PydanticCustomError('review_surface_coverage_incomplete', 'An approval must cover every visible surface group',
+                        {'provider_requirement': 'An approving review must list reviewed_surface_groups exactly as: ' + ', '.join(groups)})
         # ตรวจ pointer ทุกตำแหน่งกับ draft จริงหลัง decode แทน enum ขนาดใหญ่
         # เพื่อให้อ้างฟิลด์ย่อยได้โดยไม่ทำให้ schema กินงบทั้ง request
         schema = validated_schema(self.review_schema, validate)
@@ -83,7 +88,7 @@ class ResponseReviewService:
                 "assessment_field_paths": sorted('/' + name for name in VISIBLE_TEXT_SURFACES if name in data),
                 "issue_path_format": "Review only the current restored draft; request/history are evidence. Assessments cite applicable original fields or collections; issues cite exact original strings and spans. Pointers start at the draft root without /draft. Inspect every visible string, assessing prose and separately displayed questions together, including aliased copies. Give specific evidence for every check.",
                 **({'catalog_summary': catalog_summary} if catalog_summary is not None
-                   else {'catalog': catalog_evidence(catalog,draft)}),
+                   else {'catalog': catalog_evidence(catalog,draft,presentation)}),
                 "approved_articles": articles, "search_evidence": web,
                 # หลักฐานส่วนตัวของผู้ตรวจ: สินค้าที่แต่ละช้อยส์อ้าง ส่งเฉพาะเมื่อผู้เรียกให้มา prompt ของ monolith จึงเหมือนเดิม
                 **({'questionnaire_choice_evidence': choice_evidence} if choice_evidence is not None else {}),

@@ -12,7 +12,7 @@ from app.infrastructure.knowledge.skill_document_repository import (
     SkillDocumentRepository,
     SkillFile,
 )
-from tests.fakes.approval import assert_pending_or_approved
+from tests.fakes.approval import as_draft, assert_pending_or_approved
 
 SERVICE_ROOT = Path(__file__).resolve().parents[2]
 PENDING = {"approved_by": None, "approved_at": None, "authorization": "pending owner review", "content_sha256": None}
@@ -224,8 +224,9 @@ def test_dotenv_flag_does_not_enable_drafts(tmp_docs, tmp_path, monkeypatch):
     assert not hasattr(configured, "AI_ALLOW_DRAFT_DOCUMENTS")
     with pytest.raises(DocumentNotApproved):
         SkillDocumentRepository.from_environment(*tmp_docs).persona()
+    # ใช้สำเนาฉบับร่างเสมอ เพราะไฟล์ใน repo อาจอนุมัติแล้ว แต่ draft ต้องยังถูกปฏิเสธ
     with pytest.raises(ValueError):
-        RuntimeDocument.model_validate(runtime)
+        RuntimeDocument.model_validate(as_draft(runtime))
 
 
 def test_approval_state_check_accepts_valid_approval_and_rejects_stale_digest():

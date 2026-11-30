@@ -1,5 +1,6 @@
 import json
 import math
+import traceback
 from fastapi import APIRouter, Header, HTTPException, status
 from fastapi.responses import StreamingResponse
 
@@ -10,6 +11,13 @@ from app.core.logging import logger
 from app.core.exceptions import AllLLMProvidersExhaustedException, DatabaseException, KnowledgeDocumentException, RuntimeConfigurationException
 from app.domain.exceptions import GuidanceGenerationError
 from app.domain.interfaces.chat_diagnostics import diagnostic_scope, record_diagnostic
+
+
+def log_unexpected(error: Exception, code: str) -> None:
+    """บันทึกชนิดและตำแหน่งโค้ดของข้อผิดพลาดที่ไม่คาดไว้ โดยไม่บันทึกข้อความ/ค่าตัวแปรที่อาจมีข้อมูลผู้ใช้"""
+    frames = traceback.extract_tb(error.__traceback__)[-4:]
+    where = " <- ".join(f"{f.filename.rsplit('app', 1)[-1]}:{f.lineno}:{f.name}" for f in reversed(frames))
+    logger.error("%s: %s at %s", code, type(error).__name__, where)
 
 router = APIRouter()
 
@@ -59,7 +67,8 @@ async def chat_endpoint(
             log_chat_outcome(trace, code)
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                                 detail={"error_code": code}, headers=headers) from None
-        except Exception:
+        except Exception as error:
+            log_unexpected(error, "processing_failed")
             log_chat_outcome(trace, "processing_failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -90,7 +99,8 @@ async def chat_stream_endpoint(
                     payload["retry_after_seconds"] = math.ceil(exc.retry_after)
                 log_chat_outcome(trace, code)
                 yield f"event: error\ndata: {json.dumps(payload)}\n\n".encode("utf-8")
-            except Exception:
+            except Exception as error:
+                log_unexpected(error, "stream_failed")
                 log_chat_outcome(trace, "stream_failed")
                 yield b'event: error\ndata: {"error_code": "stream_failed"}\n\n'
 
