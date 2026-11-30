@@ -93,6 +93,14 @@ def assemble_response(*, session_id: str, understanding: Understanding, flow: st
             lookup = {item.id: item for item in step.inputs.candidate_items()}
             for item_id in output.item_ids:
                 selected.setdefault(item_id, lookup[item_id])
+            if not output.item_ids and step.inputs.mode in ("recommend", "inspect"):
+                # ไม่มีของตรง: แสดงสินค้าทางเลือกที่ข้อความอ้างเป็นการ์ด แทนให้แอปขึ้นว่า "ยังไม่เจอ"
+                # รับเฉพาะ alternative_ids (หมวดที่ขอและว่างให้เช่า) ที่ validator ตรวจแล้ว จำกัดจำนวนตาม max_items
+                allowed = set(step.inputs.alternative_ids)
+                alternatives = [item for item in step.inputs.candidate_items()
+                                if item.id in allowed and item.id in rendered.referenced_item_ids]
+                for item in alternatives[:step.inputs.max_items]:
+                    selected.setdefault(item.id, item)
             for item in step.inputs.candidate_items():
                 if item.id in rendered.referenced_item_ids or item.id in output.item_ids:
                     cite_item(item)

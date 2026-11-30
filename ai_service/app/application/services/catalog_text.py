@@ -1,4 +1,6 @@
 """Resolve explicit catalog evidence tokens such as {{item:ID:field}} into authoritative values."""
+import re
+
 from pydantic_core import PydanticCustomError
 
 from app.application.services.catalog_guidance import presented_record
@@ -26,5 +28,18 @@ def render_catalog_text(text, items, referenced_ids=None, presentation=None):
             raise PydanticCustomError("plan_catalog_text_reference_must_name_a_scalar_field", "Catalog text reference must name a scalar field", _TOKEN_RULE)
         if referenced_ids is not None:
             referenced_ids.add(item_id)
+        if field == "name" and str(value).strip():
+            # โมเดลบางครั้งพิมพ์ชื่อจริงซ้ำติดกับ token ชื่อ ("{{item:i1:name}} ชื่อ") ผู้ใช้จึงเห็นชื่อสองครั้ง
+            # ตัดเฉพาะชื่อที่ตรงตัวและอยู่ติดกัน (คั่นด้วยช่องว่าง/ตัวหนาเท่านั้น) ไม่แตะข้อความอื่น
+            output[-1] = _drop_adjacent_name(output[-1], str(value), before=True)
+            remainder = _drop_adjacent_name(remainder, str(value), before=False)
         output.extend([str(value), remainder])
     return "".join(output)
+
+
+def _drop_adjacent_name(text: str, name: str, *, before: bool) -> str:
+    """ตัดชื่อสินค้าที่ซ้ำติด token: before=True ตัดท้ายข้อความก่อน token, False ตัดต้นข้อความหลัง token"""
+    escaped = re.escape(name)
+    if before:
+        return re.sub(rf"{escaped}[ \t]*(\*\*)?[ \t]*$", lambda m: m.group(1) or "", text, count=1)
+    return re.sub(rf"^(\*\*)?[ \t]*{escaped}(?![^\s.,;:!?)\]*])", lambda m: m.group(1) or "", text, count=1)

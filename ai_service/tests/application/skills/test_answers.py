@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.application.services.catalog_guidance import validated_schema
+from app.application.services.catalog_text import render_catalog_text
 from app.application.skills.answer import SkillAnswer
 from app.application.skills.app_info import AppInfoInput, AppInfoSkill
 from app.application.skills.catalog_answer import CatalogAnswerInput, CatalogAnswerSkill
@@ -78,6 +79,19 @@ async def test_catalog_answer_stage_and_rendering():
     assert "search_status" not in prompt
     rendered = skill.render(result.output, inputs)
     assert rendered.answer == "**สินค้า i1**\n\n- ราคา: 100 บาทต่อวัน" and rendered.referenced_item_ids == {"i1"}
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("{{item:i1:name}} สินค้า i1 มีสภาพดี", "สินค้า i1 มีสภาพดี"),
+    ("สินค้า i1 {{item:i1:name}} มีสภาพดี", "สินค้า i1 มีสภาพดี"),
+    ("**{{item:i1:name}}** สินค้า i1", "**สินค้า i1**"),
+    ("ทั้ง {{item:i1:name}} และสินค้า i2", "ทั้ง สินค้า i1 และสินค้า i2"),
+    ("{{item:i1:name}} สินค้า i10", "สินค้า i1 สินค้า i10"),
+])
+def test_render_drops_real_name_typed_next_to_name_token(text, expected):
+    # ชื่อซ้ำติด token เท่านั้นที่ถูกตัด ชื่อสินค้าอื่นหรือชื่อที่ยาวกว่า (i10) ต้องอยู่ครบ
+    items = [make_item("i1"), make_item("i2"), make_item("i10")]
+    assert render_catalog_text(text, items, presentation=PRESENTATION) == expected
 
 
 async def test_catalog_answer_rejects_item_outside_candidates():
