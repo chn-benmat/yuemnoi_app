@@ -1,7 +1,6 @@
 import json
 from app.domain.interfaces.generation_stage import CURRENT_GENERATION
 from app.infrastructure.llm.provider_client import ProviderClient, native_schema, compact_schema_definitions
-from app.infrastructure.llm.reference_transport import encode_references,decode_references
 
 
 class GroqClient(ProviderClient):
@@ -18,9 +17,8 @@ class GroqClient(ProviderClient):
     def build_payload(self, model, prompt, system_instruction=None, temperature=None, schema=None, max_tokens=None):
         messages = []
         if schema is not None:
-            document = native_schema(schema)
-            prompt,document,_ = encode_references(prompt,document)
-            document = compact_schema_definitions(document)
+            # prompt ของ harness เล็กและส่งตามต้นฉบับ ไม่แปลงเป็นตาราง/handle (@refN) ที่โมเดลเคยคัดลอกไปแสดงผู้ใช้
+            document = compact_schema_definitions(native_schema(schema))
             contract = ('Return JSON with required root keys: '
                 + ','.join(document['required'])
                 + '. Exact enum labels and required nested keys; no extras. Missing facts: []; null only where allowed.')
@@ -114,10 +112,6 @@ class GroqClient(ProviderClient):
         if stage_effort is None or profile_effort in (None, "none"):
             return profile_effort
         return stage_effort
-
-    def decode_candidate(self, candidate, prompt, schema):
-        _,_,aliases = encode_references(prompt,native_schema(schema))
-        return decode_references(candidate,aliases)
 
     @staticmethod
     def structured_completion_error(data: dict) -> str | None:

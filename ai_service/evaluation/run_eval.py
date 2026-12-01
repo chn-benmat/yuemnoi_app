@@ -1,6 +1,6 @@
 """ตัวรันประเมินจริงที่คุมค่าใช้จ่าย (Task 11, spec 5.11)
 
-python -m evaluation.run_eval --pipeline {monolith,skills,both} --cases N --max-tokens T
+python -m evaluation.run_eval --cases N --max-tokens T
     [--max-usd U] [--max-searches S] [--confirm]
 
 กติกาความปลอดภัย (งบ Groq ของเจ้าของจำกัด จึงต้องหยุดก่อนเสมอเมื่อไม่แน่ใจ):
@@ -9,7 +9,7 @@ python -m evaluation.run_eval --pipeline {monolith,skills,both} --cases N --max-
 - โมเดลที่ใช้ได้ตัวใดไม่มีราคาใน config: ไม่ประมาณและไม่รัน; ระหว่างรัน ถ้าพบโมเดลที่ไม่มีราคาให้หยุดทันที
 - token สะสมจาก telemetry >= --max-tokens: หยุดทันทีหลัง turn นั้น แล้วยังเขียนผลบางส่วน
 - ค่าประมาณเพดาน = --max-tokens + token ประมาณของหนึ่ง turn ถ้าคิดเป็นเงินแล้วเกิน --max-usd (ไม่เกิน 2.00) ให้ปฏิเสธ
-  ตัวเลขนี้เป็นค่าประมาณเท่านั้น (6000 token ต่อ call เป็นสมมติฐาน prompt ของ shortlist อาจใหญ่กว่า)
+  ตัวเลขนี้เป็นค่าประมาณเท่านั้น (6000 token ต่อ call เป็นสมมติฐาน prompt ที่มีทั้งคลังและบทความอาจใหญ่กว่า)
 - --max-usd บังคับจริงด้วย SpendGuard: ก่อนส่ง HTTP ทุกครั้งจองเงินตาม upper bound ของ call นั้น
   (UTF-8 bytes ของ payload จริง + max completion tokens คิดที่ราคาของโมเดลนั้น) ถ้าจองแล้วเกินงบที่เหลือ
   จะไม่ส่ง call นั้นและหยุดรอบ หลัง call สำเร็จคิดตาม usage ที่ provider รายงาน ไม่มี usage ให้คิดเต็ม bound
@@ -39,7 +39,8 @@ CASES_DIR = SERVICE_ROOT / "evaluation" / "cases"
 # .qa/ อยู่ที่ราก repo และถูก git-ignore ตามกฎ repo
 DEFAULT_OUTPUT_DIR = SERVICE_ROOT.parent / ".qa" / "eval"
 MAX_LIVE_TURNS = 60
-PIPELINES = {"monolith": ["monolith"], "skills": ["skills"], "both": ["monolith", "skills"]}
+# เหลือ pipeline เดียวคือ chat harness ชื่อนี้ใช้เป็นหัวคอลัมน์ในรายงาน
+PIPELINES = {"harness": ["harness"]}
 # ค่า default ตาม interface ของแผน; CLI ใช้ค่าจาก runtime (equipment.logical_calls x (1 + failover)) แทน
 DEFAULT_CALLS_PER_TURN = 5
 DEFAULT_TOKENS_PER_CALL = 6000
@@ -234,8 +235,10 @@ class TurnOutcome:
 
 
 def _find_interpretation(value):
-    """หาผลตีความใน result ที่ cascade บันทึก (Understanding ของ skills หรือ decision ของ monolith)"""
+    """หาผลตีความใน result ที่ cascade บันทึก (TurnUnderstanding ของ harness)"""
     if isinstance(value, dict):
+        if isinstance(value.get("tasks"), list) and "restated_need" in value:
+            return [str(task) for task in value["tasks"]]
         if isinstance(value.get("goals"), list) and "restated_need" in value:
             return [goal.get("kind", "?") + (f"({goal['target']})" if goal.get("target") else "")
                     for goal in value["goals"] if isinstance(goal, dict)]
@@ -369,9 +372,9 @@ def _describe(outcome: Optional[TurnOutcome]) -> str:
 
 
 def _expected_goals(case: EvalCase) -> str:
-    expected = ", ".join(case.expect_goal_kinds) or "-"
-    if case.acceptable_goal_kinds:
-        expected += f" (ยอมรับ: {', '.join(case.acceptable_goal_kinds)})"
+    expected = ", ".join(case.expected_tasks) or "-"
+    if case.acceptable_tasks:
+        expected += f" (ยอมรับ: {', '.join(case.acceptable_tasks)})"
     return _cell(expected)
 
 
@@ -444,9 +447,7 @@ async def build_live_pipelines(names, searches: SearchCounter, spend: Optional[S
         # ครอบจุดส่ง HTTP ของ provider ทุกตัวที่ cascade ใช้ ก่อน start และก่อน turn แรก
         for client in container.llm_service._clients.values():
             spend.attach(client)
-    use_cases = {"monolith": container.plan_chat_turn_use_case}
-    if "skills" in names:
-        use_cases["skills"] = container.build_skill_pipeline()
+    use_cases = {"harness": container.harness}
     try:
         # start อยู่ใน try เพื่อให้ aclose ปิด client ที่เปิดไปแล้วแม้ start ล้มกลางทาง
         await container.start()
@@ -472,7 +473,7 @@ def _usd(value):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(prog="python -m evaluation.run_eval", description=__doc__.splitlines()[0])
-    parser.add_argument("--pipeline", choices=sorted(PIPELINES), required=True)
+    parser.add_argument("--pipeline", choices=sorted(PIPELINES), default="harness")
     parser.add_argument("--cases", type=_positive, required=True)
     parser.add_argument("--max-tokens", type=_positive, required=True)
     parser.add_argument("--max-usd", type=_usd, default=DEFAULT_MAX_USD,

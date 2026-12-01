@@ -1,0 +1,286 @@
+"""Chat harness: Understand -> (ค้นเว็บเมื่อจำเป็น) -> Answer -> Review อิสระ -> แก้หนึ่งรอบเมื่อมีข้อเสนอแก้
+
+กติกาเผยแพร่ (เจ้าของกำหนด 2026-12-01):
+- ผู้ตรวจไม่พบปัญหา -> เผยแพร่ร่างแรก
+- พบปัญหา -> แก้หนึ่งรอบแล้วตรวจใหม่
+- ปัดตก (ไม่เผยแพร่) เฉพาะร่างที่ยังมีข้อเท็จจริงผิดหรือนโยบายที่แต่งขึ้น ปัญหาอื่น (ตอบไม่ครบ น้ำเสียง
+  ทางเลือกไม่ครบ) ส่งกลับให้แก้หนึ่งรอบแล้วเผยแพร่ เพื่อไม่ให้ผู้ใช้ได้ error แทนคำตอบที่ถูกต้อง
+"""
+import asyncio
+from uuid import uuid4
+
+from app.application.dtos.chat_dto import ChatRequestDTO, ChatResponseDTO
+from app.application.harness.assembly import assemble, ordered_picks, select_flow
+from app.application.harness.checks import clean_reply, clean_user_text, mentions, unverified_amounts
+from app.application.harness.evidence import (TurnEvidence, approved_articles, budget_units, catalog_view,
+                                              conversation_view, presentation_for)
+from app.application.harness.steps import AnswerStep, ReviewStep, StepResult, UnderstandStep
+from app.application.services.conversation_context import ContextLimits
+from app.core.exceptions import AllLLMProvidersExhaustedException, DatabaseException
+from app.domain.entities.item import Item
+from app.domain.entities.search_source import SearchOutcome
+from app.domain.entities.turn import AnswerDraft, ReviewVerdict, TurnUnderstanding
+from app.domain.exceptions import GuidanceGenerationError
+from app.domain.interfaces.chat_diagnostics import record_diagnostic
+
+# งานของ turn -> เอกสาร skill ที่ต่อท้ายกติกากลางของผู้เขียนและผู้ตรวจ
+_TASK_SKILLS = {"catalog": "catalog", "app_help": "app_help", "web_research": "web_research", "converse": "converse"}
+# รอบแก้ใช้ 2 logical call เสมอ: เขียนใหม่หนึ่งครั้งและตรวจใหม่หนึ่งครั้ง
+_REPAIR_CALLS = 2
+# ชื่อสินค้าต่อหมวดที่ขั้นเข้าใจคำถามเห็น พอให้รู้ว่าหมวดมีของชนิดใด โดยไม่ส่งรายละเอียดทั้งร้าน
+_OVERVIEW_NAMES_PER_CATEGORY = 8
+
+
+class ChatHarness:
+    def __init__(self, llm, items, knowledge, search, docs, context_limits: ContextLimits, *, presentation: dict,
+                 max_items: int, temperature: float, catalog_limit: int, search_results: int,
+                 execution_guard=None):
+        self._items, self._knowledge, self._search = items, knowledge, search
+        self._limits, self._presentation = context_limits, presentation
+        self._max_items, self._catalog_limit, self._search_results = max_items, catalog_limit, search_results
+        self._guard = execution_guard
+        self._understand = UnderstandStep(llm, docs, temperature)
+        self._answer = AnswerStep(llm, docs, temperature, max_items)
+        self._review = ReviewStep(llm, docs, temperature)
+
+    # ---------- ข้อมูลของ turn ----------
+
+    async def _read_catalog(self, refresh: bool = False) -> tuple[list[Item], bool]:
+        try:
+            return await self._items.get_all_items(refresh=refresh), True
+        except DatabaseException:
+            return [], False
+
+    def _overview(self, items: list[Item]) -> dict:
+        categories: dict[str, list[str]] = {}
+        for item in sorted(items, key=lambda entry: not entry.is_available):
+            names = categories.setdefault(item.category, [])
+            if len(names) < _OVERVIEW_NAMES_PER_CATEGORY:
+                names.append(item.name)
+        labels = self._presentation.get("unit_labels", {})
+        units = sorted(set().union(*(item.units for item in items))) if items else []
+        return {"categories": [{"name": name, "items": names} for name, names in categories.items()],
+                "rate_units": [{"unit": unit, "label": labels.get(unit, unit)} for unit in units]}
+
+    @staticmethod
+    def _normalize(understanding: TurnUnderstanding) -> TurnUnderstanding:
+        """เติมค่าที่ขาดแบบ deterministic แทนการปฏิเสธผลตีความ (การปฏิเสธเคยทำให้ทั้ง turn ล้ม)"""
+        tasks = list(dict.fromkeys(understanding.tasks))
+        query = (understanding.search_query or "").strip() or None
+        if "web_research" in tasks and query is None:
+            query = understanding.restated_need
+        if "web_research" not in tasks:
+            query = None
+        return understanding.model_copy(update={"tasks": tasks, "search_query": query})
+
+    async def _web(self, understanding: TurnUnderstanding) -> SearchOutcome | None:
+        if "web_research" not in understanding.tasks or not understanding.search_query:
+            return None
+        return await self._search.search(understanding.search_query, self._search_results)
+
+    # ---------- payload ของแต่ละขั้น ----------
+
+    def _answer_payload(self, request, conversation, understanding: TurnUnderstanding, evidence: TurnEvidence,
+                        whole_shop: bool) -> dict:
+        budget = understanding.budget
+        return {
+            "current_message": request.effective_message,
+            "conversation": conversation,
+            "restated_need": understanding.restated_need,
+            "questions_to_answer": understanding.questions,
+            "wanted": understanding.wanted,
+            # basis บอกว่าผล within_budget ในแต่ละประกาศเทียบกับอะไร (ต่อหน่วย / ยอดรวมตามระยะเวลา / ไม่รู้ช่วงเวลา)
+            "budget": ({"maximum": budget.maximum, "units": budget.units, "basis": evidence.budget_basis(),
+                        # งบไม่บอกช่วงเวลา: รายชื่อที่อยู่ในงบแยกตามช่วงเวลา (คำนวณจากเรตจริง) ให้แสดงทั้งสองแบบ
+                        **({"fits_by_period": fits} if (fits := evidence.fits_by_period()) is not None else {})}
+                       if budget else None),
+            "rental_length": (understanding.rental_length.model_dump() if understanding.rental_length else None),
+            "catalog": {"is_whole_shop": whole_shop, "items": evidence.item_records()},
+            "app_articles": evidence.article_records(),
+            "topics_without_approved_answer": evidence.unapproved_topics,
+            "web": evidence.web_payload(),
+            "max_items": self._max_items,
+        }
+
+    def _review_payload(self, request, conversation, understanding: TurnUnderstanding, evidence: TurnEvidence,
+                        draft: AnswerDraft, whole_shop: bool) -> dict:
+        names = {item.id: item.name for item in evidence.items}
+        return {
+            "current_message": request.effective_message,
+            "conversation": conversation,
+            "questions_to_answer": understanding.questions,
+            "draft": {
+                "answer": draft.answer,
+                "items": [{"item_id": pick.item_id, "name": names[pick.item_id], "match": pick.match,
+                           "reason": pick.reason} for pick in draft.items],
+                "knowledge_ids": draft.knowledge_ids, "search_ids": draft.search_ids,
+                "suggested_replies": draft.suggested_replies,
+            },
+            "evidence": {"catalog_is_whole_shop": whole_shop, "catalog": evidence.item_records(),
+                         "app_articles": evidence.article_records(),
+                         "topics_without_approved_answer": evidence.unapproved_topics,
+                         "web": evidence.web_payload()},
+            # หลักฐานประกอบจากการตรวจ deterministic ผู้ตรวจเป็นผู้ตัดสินว่าเป็นข้อเท็จจริงผิดหรือไม่
+            "automatic_checks": {
+                "amounts_not_found_in_evidence": unverified_amounts(
+                    draft.answer, evidence.evidence_numbers(request), evidence.rates()),
+                # ผู้ใช้ไม่ได้บอกว่างบเป็นต่อชั่วโมงหรือต่อวัน ร่างที่ระบุช่วงเวลาเองถือว่าเดา
+                "budget_period_stated_by_user": (None if understanding.budget is None
+                                                 else evidence.budget_basis() != "period_unknown")},
+        }
+
+    # ---------- turn ----------
+
+    async def execute(self, request: ChatRequestDTO) -> ChatResponseDTO:
+        if self._guard:
+            self._guard.select_flow("general")
+        if request.context and len(request.context.model_dump_json()) > self._limits.max_characters:
+            raise GuidanceGenerationError("context_too_large")
+        knowledge, (cached, cached_ok) = await asyncio.gather(self._knowledge.get_approved_knowledge(),
+                                                              self._read_catalog())
+        conversation = conversation_view(request, self._limits)
+        articles, pending = approved_articles(knowledge)
+        # อ่านคลังจริงแบบ refresh คู่ขนานกับขั้นเข้าใจคำถาม ให้คำตอบใช้ราคา/สถานะล่าสุด
+        warming = asyncio.create_task(self._read_catalog(refresh=True))
+        try:
+            if not cached_ok:
+                # cache อ่านไม่ได้ชั่วคราว ถ้าไม่รอ refresh ขั้นเข้าใจจะไม่มีหมวดและหน่วยเรตให้ผูก งบและระยะเวลาจะหายไป
+                refreshed, refreshed_ok = await warming
+                cached = refreshed if refreshed_ok else cached
+            categories = tuple(dict.fromkeys(item.category for item in cached if item.category.strip()))
+            units = tuple(sorted(set().union(*(item.units for item in cached)))) if cached else ()
+            understood = await self._understand.run({
+                "current_message": request.effective_message,
+                "conversation": conversation,
+                "catalog_overview": self._overview(cached),
+                "app_topics": [article.title for article in articles],
+            }, categories, units)
+            understanding = self._normalize(understood.output)
+            if self._guard:
+                self._guard.select_flow(select_flow(understanding))
+            (snapshot, available), search = await asyncio.gather(warming, self._web(understanding))
+        finally:
+            if not warming.done():
+                warming.cancel()
+            await asyncio.gather(warming, return_exceptions=True)
+        if not available:
+            if "catalog" in understanding.tasks:
+                raise GuidanceGenerationError("catalog_unavailable")
+            snapshot = []
+        view = catalog_view(snapshot, understanding, self._catalog_limit)
+        evidence = TurnEvidence(items=view, articles=articles, unapproved_topics=pending,
+                                presentation=presentation_for(self._presentation, understanding.budget, view,
+                                                              understanding.rental_length),
+                                budget=understanding.budget, search=search,
+                                filter_units=budget_units(view, understanding.budget),
+                                length=understanding.rental_length)
+        whole_shop = len(view) == len(snapshot)
+        draft = await self._write_and_review(request, conversation, understanding, evidence, whole_shop)
+        fresh = await self._check_freshness(knowledge, draft, evidence)
+        return assemble(session_id=request.session_id or uuid4().hex, understanding=understanding, draft=draft,
+                        evidence=evidence, fresh_items=fresh)
+
+    async def _write_and_review(self, request, conversation, understanding, evidence, whole_shop) -> AnswerDraft:
+        skills = [_TASK_SKILLS[task] for task in understanding.tasks]
+        payload = self._answer_payload(request, conversation, understanding, evidence, whole_shop)
+        ids = {"item_ids": evidence.item_ids,
+               "available_ids": frozenset(item.id for item in evidence.items if item.is_available),
+               "article_ids": evidence.article_ids, "web_ids": tuple(evidence.web)}
+        first = self._tidy(await self._answer.run(self._answer.request(payload, skills, ids)), evidence)
+        # ให้ cascade จองโควตารอบแก้ไว้ก่อนรู้ผลตรวจ ด้วย prompt ที่ใหญ่ราวรอบแก้จริง
+        recovery = self._answer.request(payload, skills, ids,
+                                        feedback=self._feedback_reserve(understanding, first.output))
+        verdict = await self._check(request, conversation, understanding, evidence, first, whole_shop, skills,
+                                    recovery)
+        if not verdict.needs_repair:
+            return first.output
+        remaining = self._guard.remaining_logical_calls() if self._guard else None
+        if remaining is not None and remaining < _REPAIR_CALLS:
+            return self._accept_or_reject(first.output, verdict)
+        feedback = {**verdict.feedback(), "previous_draft": first.output.model_dump(mode="json")}
+        try:
+            second = self._tidy(await self._answer.run(
+                self._answer.request(payload, skills, ids, feedback=feedback), repair=True), evidence)
+            second_verdict = await self._check(request, conversation, understanding, evidence, second, whole_shop,
+                                               skills, None)
+        except (AllLLMProvidersExhaustedException, GuidanceGenerationError):
+            # รอบแก้ทำไม่สำเร็จ ร่างแรกที่ไม่มีข้อเท็จจริงผิดยังเผยแพร่ได้ ถ้ามีต้องรายงาน error ตามจริง
+            if verdict.blocking:
+                raise
+            return first.output
+        if not second_verdict.blocking:
+            return second.output
+        if not verdict.blocking:
+            # ร่างที่แก้แล้วกลับมีข้อเท็จจริงผิด ร่างแรกที่ไม่มีปัญหาร้ายแรงจึงปลอดภัยกว่า
+            return first.output
+        return self._accept_or_reject(second.output, second_verdict)
+
+    async def _check(self, request, conversation, understanding, evidence, written: StepResult, whole_shop, skills,
+                     recovery) -> ReviewVerdict:
+        review_request = self._review.request(
+            self._review_payload(request, conversation, understanding, evidence, written.output, whole_shop), skills)
+        reviewed = await self._review.run(review_request, written.provenance, recovery)
+        verdict: ReviewVerdict = reviewed.output
+        record_diagnostic("review", provider=reviewed.provenance.provider, model=reviewed.provenance.model,
+                          review={"blocking": bool(verdict.blocking),
+                                  "issues": [{"kind": issue.kind} for issue in verdict.issues]})
+        return verdict
+
+    @staticmethod
+    def _feedback_reserve(understanding: TurnUnderstanding, draft: AnswerDraft) -> dict:
+        """feedback สำหรับคำนวณขนาดโควตารอบแก้เท่านั้น (ไม่ถูกส่งให้โมเดล)
+
+        prompt รอบแก้จริงมีร่างแรกทั้งชุด คำถามที่ยังไม่ได้ตอบ และ issue จากผู้ตรวจ ถ้าจองจาก feedback ว่าง
+        ยอดจองจะเล็กกว่าคำขอจริง การสลับ permit ตอนเริ่มแก้อาจไม่ผ่านจนคำตอบที่แก้ได้กลายเป็น error
+        ส่วน issue จริงยาวไม่เกิน output ของผู้ตรวจ ซึ่ง cascade จองเผื่อเป็น margin ให้อีกชั้นแล้ว
+        """
+        return {"unanswered_questions": list(understanding.questions),
+                "issues": [{"kind": "unclear", "quote": draft.answer, "problem": draft.answer, "fix": draft.answer}],
+                "previous_draft": draft.model_dump(mode="json")}
+
+    @staticmethod
+    def _tidy(written: StepResult, evidence: TurnEvidence) -> StepResult:
+        """แก้รูปแบบที่แก้เองได้ก่อนถึงผู้ตรวจ ผู้ตรวจจึงตัดสินจากข้อความเดียวกับที่ผู้ใช้จะเห็น
+
+        - ลบรหัสสินค้า รหัสแหล่งเว็บ คำลงท้ายระบุเพศ และวรรคตอน fullwidth
+        - การ์ดต้องเป็นของที่ข้อความพูดถึง ตัดการ์ดที่ไม่ถูกเอ่ยถึงแทนการปฏิเสธร่าง
+          (การบังคับอ้างชื่อแบบปฏิเสธเคยเป็นต้นเหตุหลักของ structured_output_invalid)
+        """
+        draft: AnswerDraft = written.output
+        ids = evidence.item_ids
+        # validator ของขั้นเขียนรับประกันแล้วว่าข้อความไม่ว่างหลังล้าง จึงไม่ต้องถอยไปใช้ต้นฉบับที่มีคำลงท้ายระบุเพศ
+        answer = clean_user_text(draft.answer, ids, evidence.article_ids)
+        replies = [reply for reply in (clean_reply(r, ids, evidence.article_ids) for r in draft.suggested_replies)
+                   if reply]
+        names = {item.id: item.name for item in evidence.items}
+        kept = [pick for pick in draft.items
+                if mentions(answer, names[pick.item_id], [name for key, name in names.items() if key != pick.item_id])]
+        cleaned = draft.model_copy(update={"answer": answer, "suggested_replies": replies, "items": kept})
+        return StepResult(cleaned, written.provenance)
+
+    @staticmethod
+    def _accept_or_reject(draft: AnswerDraft, verdict: ReviewVerdict) -> AnswerDraft:
+        if not verdict.blocking:
+            return draft
+        error = GuidanceGenerationError("response_quality_rejected")
+        error.review = verdict.model_dump(mode="json")
+        error.draft = draft.model_dump(mode="json")
+        raise error
+
+    async def _check_freshness(self, knowledge, draft: AnswerDraft, evidence: TurnEvidence) -> dict[str, Item]:
+        """ไม่เผยแพร่ข้อมูลที่เปลี่ยนระหว่างเขียน: knowledge ฉบับใหม่ หรือสินค้าในการ์ดถูกแก้ราคา/สถานะ/ชื่อ"""
+        if (await self._knowledge.get_approved_knowledge()).document_sha256 != knowledge.document_sha256:
+            raise GuidanceGenerationError("knowledge_changed")
+        picked = ordered_picks(draft)
+        if not picked:
+            return {}
+        fresh, available = await self._read_catalog(refresh=True)
+        if not available:
+            raise GuidanceGenerationError("catalog_unavailable")
+        current = {item.id: item for item in fresh}
+        written = {item.id: item for item in evidence.items}
+        for item_id in picked:
+            now, then = current.get(item_id), written[item_id]
+            if now is None or (now.name, now.status, now.rates) != (then.name, then.status, then.rates):
+                raise GuidanceGenerationError("catalog_changed")
+        return {item_id: current[item_id] for item_id in picked}

@@ -75,9 +75,14 @@ class SkillDocumentRepository:
         for skill_id in SKILL_IDS:
             self.skill(skill_id)
 
-    def system_instruction(self, skill_id: str) -> str:
-        # persona นำหน้าทุก skill เพื่อให้น้ำเสียงและหลักความซื่อตรงเป็นชุดเดียวกันทุกขั้น
+    def instructions(self, skill_ids) -> str:
+        """persona นำหน้า แล้วต่อคำสั่งของทุก skill ที่ turn นี้ใช้ตามลำดับ น้ำเสียงและหลักความซื่อตรงจึงเป็นชุดเดียวทุกขั้น"""
         persona = self.persona()
-        skill = self.skill(skill_id)
         rules = "\n".join(f"- {rule}" for rule in persona.honesty_rules)
-        return f"{persona.voice}\n{rules}\n\n{skill.instruction}"
+        parts = [f"{persona.voice}\nHonesty rules:\n{rules}"]
+        for skill_id in dict.fromkeys(skill_ids):
+            parts.append(f"[{skill_id}]\n{self.skill(skill_id).instruction}")
+        return "\n\n".join(parts)
+
+    def system_instruction(self, skill_id: str) -> str:
+        return self.instructions([skill_id])

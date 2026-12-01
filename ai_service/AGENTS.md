@@ -17,6 +17,8 @@
 - ข้อห้ามข้างต้นใช้กับการตีความและข้อมูลธุรกิจ; ใช้เงื่อนไขปกติ, regex, constants และ config defaults สำหรับ validation, protocol, serialization และ deterministic safety checks ได้
 - แนะนำจากความต้องการ งบประมาณ สเปกที่ตรวจได้ และความพร้อมของสินค้า อธิบายข้อจำกัดตามหลักฐานโดยไม่ให้คะแนนพิเศษแก่แบรนด์ เจ้าของ หรือผลประโยชน์ทางการค้า
 - ใช้ app knowledge ที่ผ่านการอนุมัติสำหรับข้อเท็จจริงของแอป; ประเด็นที่ยังไม่ยืนยันต้องแสดงข้อจำกัด ไม่แต่งนโยบายเงินมัดจำ คืนเงิน หรือค่าปรับ
+- เมื่อไม่มีของที่ผู้ใช้ขอ ให้บอกตรง ๆ ก่อน แล้วเสนอของที่ว่างซึ่งทำงานของผู้ใช้ได้ทั้งหมดหรือบางส่วน (ข้ามหมวดได้) โดยติดป้าย `alternative` และบอกข้อจำกัดตามประกาศ ห้ามนำเสนอเหมือนเป็นของชนิดที่ขอ กติกาอยู่ใน `knowledge/skills/catalog.json`
+- persona และ skill อยู่ที่ `knowledge/persona.json` และ `knowledge/skills/*.json` (understand, answer, catalog, app_help, web_research, converse, review) ผ่านการตรวจ schema/digest และโหลดได้เฉพาะเมื่ออนุมัติ หรือเมื่อ process env `AI_ALLOW_DRAFT_DOCUMENTS=true`; ดู digest ด้วย `.\.venv\Scripts\python.exe -m app.infrastructure.runtime.print_digests`
 
 ## Runtime และ response contract
 
@@ -24,7 +26,7 @@
 - รักษา Groq provider และ writer/reviewer ที่เป็นอิสระตาม runtime ปัจจุบัน อ้าง configuration แทนการฝังชื่อโมเดล ค่าใช้จ่าย หรือสิทธิ์ใช้จ่ายจากการอนุมัติในอดีต
 - `knowledge/interpretation_policy.json` และ `knowledge/app_knowledge.json` มีการตรวจ schema/digest ให้ใช้ workflow ในโค้ดที่เกี่ยวข้องและตรวจความถูกต้องก่อน restart; การแก้ runtime/policy ต้อง restart จึงนำค่ามาใช้
 - รักษาประวัติ quota ใน `.state/` ระหว่างการตรวจงาน การล้าง ledger ทำให้การนับการใช้งานคลาดเคลื่อน
-- เผยแพร่คำตอบหลัง validation และ independent review สำเร็จเท่านั้น ยกเว้นข้อเดียวที่เจ้าของกำหนด (2026-11-30): turn ที่มีแต่ goal `social` (ทักทาย ขอบคุณ ข้อความไม่ชัด) ยังต้องผ่าน review แต่ไม่ปัดตกด้วยเกณฑ์ relevance/completeness/followups/context/choice_equivalence; ยังปัดตกเมื่อน้ำเสียงระบุเพศ อ้างข้อเท็จจริง (grounding) หรือ request_understood ไม่ผ่าน (`SkillPipelineUseCase._social_rejection_is_tolerable`) SSE ส่ง progress/status ก่อน แล้วส่งคำตอบที่ผ่านตรวจเป็น `ready` ตามด้วย `metadata`, `delta`, `done`; ตรวจ implementation จริงก่อนเปลี่ยน event contract
+- ทุก turn ผ่าน chat harness (`app/application/harness/`): Understand -> ค้นเว็บเมื่อจำเป็น -> Answer -> independent Review -> แก้หนึ่งรอบ ห้ามเผยแพร่ก่อนผู้ตรวจอิสระ (โมเดลคนละตัวกับผู้เขียน) ตรวจแล้ว กติกาเผยแพร่ที่เจ้าของกำหนด (2026-12-01): ปัดตกได้เฉพาะ `wrong_fact` และ `invented_policy` (`BLOCKING_ISSUES` ใน `app/domain/entities/turn.py`) ปัญหาอื่น (ตอบไม่ครบ น้ำเสียง ทางเลือกไม่ครบ ไม่ชัด) ส่งกลับให้แก้หนึ่งรอบแล้วเผยแพร่ ถ้ารอบแก้ทำให้เกิดข้อเท็จจริงผิดให้ใช้ร่างแรกที่ไม่มีปัญหาร้ายแรง SSE ส่ง progress/status ก่อน แล้วส่งคำตอบที่ผ่านตรวจเป็น `ready` ตามด้วย `metadata`, `delta`, `done`; ตรวจ implementation จริงก่อนเปลี่ยน event contract
 - เมื่อแก้ API/SSE หรือ `config/chat_client_runtime.json` ให้ตรวจผลต่อ `../backend/` และ `../frontend/` รวมถึง error, timeout และการยกเลิกคำขอ
 - เก็บ API keys และ internal service key ใน env ฝั่ง server ปกปิด credentials และข้อความ/ข้อมูลส่วนบุคคลใน diagnostics
 
@@ -36,7 +38,7 @@
 
 - เมื่อต้องติดตั้ง dependencies ใช้ Python ของ venv กับ `-m pip install -r requirements.txt`
 - วาง Python tests ใน `tests/` แยกตามส่วนของ `app/` และรันเฉพาะชุดที่มีจริงด้วย `.\.venv\Scripts\python.exe -m pytest tests/<layer>/<test_file>.py -q`
-- `tests/` มีชุด offline ที่ใช้ fake LLM/search/repository ทั้งหมด แยกเป็น `tests/application/` (skill pipeline, skills, candidates), `tests/domain/`, `tests/infrastructure/` (runtime schema, เอกสาร persona/skill, Supabase, Tavily, digest helper) และ `tests/evaluation/` (รูปแบบเคสและด่านกันค่าใช้จ่ายของตัวรัน) รันทั้งชุดได้ด้วย `.\.venv\Scripts\python.exe -m pytest tests -q`; `tests/conftest.py` เปิด `AI_ALLOW_DRAFT_DOCUMENTS=true` ให้เฉพาะชุดทดสอบ ส่วนที่ไม่มีชุดทดสอบให้รายงานว่าขาดแทนการอ้างว่าผ่าน
+- `tests/` มีชุด offline ที่ใช้ fake LLM/search/repository ทั้งหมด แยกเป็น `tests/application/harness/` (ลำดับขั้น กติกาเผยแพร่ ทางเลือก schema ต่อ turn การตรวจข้อความ), `tests/domain/`, `tests/infrastructure/` (runtime schema, เอกสาร persona/skill, Supabase, Tavily, digest helper) และ `tests/evaluation/` (รูปแบบเคสและด่านกันค่าใช้จ่ายของตัวรัน) รันทั้งชุดได้ด้วย `.\.venv\Scripts\python.exe -m pytest tests -q`; `tests/conftest.py` เปิด `AI_ALLOW_DRAFT_DOCUMENTS=true` ให้เฉพาะชุดทดสอบ ส่วนที่ไม่มีชุดทดสอบให้รายงานว่าขาดแทนการอ้างว่าผ่าน
 - `evaluation/cases/*.json` คือเคสประเมินคุณภาพ (ดู `evaluation/cases/REVIEW.md`) และ `evaluation/run_eval.py` คือตัวรันที่มีด่านค่าใช้จ่าย: ไม่ใส่ `--confirm` จะพิมพ์ค่าประมาณแล้วจบโดยไม่สร้าง client ใด ๆ ส่วน `--confirm` เรียก Groq/Tavily จริงและเสียเงิน ห้าม agent รัน `--confirm` จนกว่าเจ้าของจะอนุมัติค่าใช้จ่ายที่ประมาณไว้
 - สำหรับ syntax check ใช้ `.\.venv\Scripts\python.exe -m compileall -q app main.py`; ผลนี้ตรวจ syntax เท่านั้น ไม่ยืนยัน runtime, response quality หรือ latency
 - ใช้ fake adapters สำหรับการตรวจ offline ตรวจ prerequisites ก่อน live calls ที่ใช้ quota และรายงานคำสั่ง ผลตรวจ กับข้อจำกัดตามจริง

@@ -14,7 +14,7 @@ from app.infrastructure.llm.groq_client import GroqClient
 from app.infrastructure.llm.provider_client import ProviderClient
 from app.infrastructure.llm.quota import PersistentQuotaGovernor
 from app.domain.interfaces.generation_stage import CURRENT_GENERATION, DIAGNOSTIC_PROFILE_ORDER, GENERATION_RECORDING, Provenance
-from app.domain.entities.response_review import ResponseReview,NativeResponseReview
+from app.domain.entities.turn import ReviewVerdict
 from app.infrastructure.runtime.documents import ValidatedFile
 from app.infrastructure.runtime.execution import REQUEST_DEADLINE, consume_logical_call, TURN_TRACE_ID, TURN_RESOURCES
 from app.infrastructure.runtime.schema import RuntimeDocument
@@ -563,10 +563,10 @@ class CascadeLLMService(LLMServiceInterface):
                                         result=result.model_dump(mode='json') if method == 'generate_structured' else result)
                                 if capture is not None:
                                     capture.provenance = Provenance(provider, model)
-                                    if capture.name == 'review' and isinstance(result, (ResponseReview,NativeResponseReview)):
-                                        row['assessment'] = {'semantic_pass': result.semantic_pass,
-                                            'neutral_voice_pass': result.neutral_voice_pass,
-                                            'issues': [{'kind':issue.kind, 'field_path':issue.field_path} for issue in result.issues]}
+                                    if capture.name == 'review' and isinstance(result, ReviewVerdict):
+                                        # บันทึกเฉพาะชนิดปัญหา ไม่บันทึกข้อความที่อาจมีเนื้อหาของผู้ใช้
+                                        row['assessment'] = {'blocking': bool(result.blocking),
+                                            'issues': [{'kind': issue.kind} for issue in result.issues]}
                                 return result
                             except TimeoutError:
                                 row['status'] = 'attempt_deadline_exceeded'

@@ -76,9 +76,6 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True,
                         help="New private local JSON artifact; never overwrites an existing file")
     parser.add_argument("--stream", action="store_true", help="Replay the SSE use case")
-    # replay ด้วย skill pipeline ได้แม้ runtime ยังเลือก monolith เพื่อ trace ก่อนตัดสินใจสลับ
-    parser.add_argument("--pipeline", choices=("runtime", "skills"), default="runtime",
-                        help="Use the configured pipeline (default) or force the skill pipeline")
     args = parser.parse_args(argv)
     if not args.output.parent.is_dir() or args.output.exists():
         parser.error("Output must be a new file in an existing local directory")
@@ -87,8 +84,6 @@ def main(argv=None):
     from app.core.config import settings
     from app.core.container import Container
     container = Container()
-    if args.pipeline == "skills":
-        container.process_chat_message_use_case._fast_path = container.build_skill_pipeline()
     artifact = asyncio.run(capture_chat(request, container, stream=args.stream))
     artifact = redact_configured_credentials(artifact, settings)
     # เปิดแบบ exclusive ก่อนเขียน ป้องกันเขียนทับ artifact ที่ถูกสร้างพร้อมกัน

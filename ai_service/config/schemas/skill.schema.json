@@ -102,12 +102,12 @@
     "skill_id": {
       "enum": [
         "understand",
-        "shortlist",
-        "clarify",
-        "catalog_answer",
-        "app_info",
+        "answer",
+        "catalog",
+        "app_help",
         "web_research",
-        "converse"
+        "converse",
+        "review"
       ],
       "title": "Skill Id",
       "type": "string"

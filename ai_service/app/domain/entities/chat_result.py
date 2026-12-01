@@ -1,8 +1,16 @@
 from typing import List, Literal, Optional
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from app.domain.entities.clarification import QuestionStep
-from app.domain.entities.intent_decision import KnownFact, RequestUnderstanding
-from app.domain.entities.understanding import Understanding
+
+
+class KnownFact(BaseModel):
+    """ข้อเท็จจริงที่ client รุ่นเดิมส่งกลับมาใน SessionContext ต้องคงรูปเดิมเพราะ context ห้ามฟิลด์เกิน"""
+    model_config = ConfigDict(extra="forbid")
+    dimension: str = Field(min_length=1)
+    value: str = Field(min_length=1)
+    source_message_ids: List[str] = Field(min_length=1)
 
 
 class SessionContext(BaseModel):
@@ -22,30 +30,6 @@ class SessionContext(BaseModel):
     clarification_declined: bool = False
     questions: List[QuestionStep] = Field(default_factory=list, max_length=3)
 
-    @classmethod
-    def from_decision(cls, session_id: str, decision: RequestUnderstanding, questions, item_ids):
-        return cls(session_id=session_id, user_goal=decision.user_goal,
-                   budget_max=decision.budget_max, budget_unit=decision.budget_unit,
-                   intended_use=decision.intended_use, categories=decision.categories, target_items=decision.target_items,
-                   known_facts=decision.known_facts, user_constraints=decision.user_constraints,
-                   excluded_items=decision.excluded_items, referenced_item_ids=item_ids,
-                   clarification_declined=decision.clarification_declined, questions=questions)
-
-    @classmethod
-    def from_understanding(cls, session_id: str, u: Understanding, questions, item_ids):
-        # คงรูปแบบ context เดิมทุกฟิลด์ รอบถัดไปจึงอ่านได้ทั้ง pipeline เดิมและ skill pipeline
-        budget = u.budget
-        targets = [goal.target for goal in u.goals if goal.target and goal.kind.startswith("equipment_")]
-        return cls(session_id=session_id, user_goal=u.restated_need,
-                   budget_max=budget.maximum if budget else None,
-                   # context เดิมเก็บหน่วยงบได้หน่วยเดียว ใช้หน่วยแรกที่ผู้ใช้ระบุ ไม่แปลงหน่วยให้
-                   budget_unit=budget.units[0] if budget and budget.units else None,
-                   categories=u.categories, target_items=list(dict.fromkeys(targets)),
-                   known_facts=[KnownFact(**fact.model_dump()) for fact in u.known_facts],
-                   user_constraints=[KnownFact(**fact.model_dump()) for fact in u.constraints],
-                   referenced_item_ids=list(item_ids),
-                   clarification_declined=u.clarification_declined, questions=questions)
-
 
 class QuestionnaireAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -58,15 +42,6 @@ class QuestionnaireAnswer(BaseModel):
         if (self.option_id is None) == (self.text is None):
             raise ValueError("Supply either option_id or text")
         return self
-
-
-class AnswerPlan(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    answer: str = Field(min_length=1)
-    item_ids: List[str]
-    knowledge_ids: List[str]
-    search_ids: List[str]
-    suggested_replies: List[str]
 
 
 class EvidenceReference(BaseModel):

@@ -1,12 +1,10 @@
 from app.domain.entities import (
     Item,
     ChatMessage,
-    IntentDecision,
     ClarificationQuestion,
     ChoiceOption,
     QuestionStep,
     SearchSource,
-    ComparisonMatrix,
 )
 from app.domain.interfaces import (
     ItemRepositoryInterface,
@@ -18,12 +16,10 @@ from app.domain.interfaces import (
 __all__ = [
     "Item",
     "ChatMessage",
-    "IntentDecision",
     "ClarificationQuestion",
     "ChoiceOption",
     "QuestionStep",
     "SearchSource",
-    "ComparisonMatrix",
     "ItemRepositoryInterface",
     "LLMServiceInterface",
     "SearchServiceInterface",

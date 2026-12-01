@@ -5,7 +5,8 @@ from typing import Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field
 
 # รายชื่อ skill ที่มีไฟล์คำสั่ง ใช้ตรวจชื่อไฟล์ก่อนอ่าน ไม่ใช่การ route ตามข้อความผู้ใช้
-SkillId = Literal["understand", "shortlist", "clarify", "catalog_answer", "app_info", "web_research", "converse"]
+# answer คือกติกากลางของการเขียนคำตอบทุกชนิด ส่วน catalog/app_help/web_research/converse ต่อท้ายตามงานของ turn
+SkillId = Literal["understand", "answer", "catalog", "app_help", "web_research", "converse", "review"]
 SKILL_IDS: tuple[str, ...] = get_args(SkillId)
 
 DocumentStatus = Literal["approved", "draft"]

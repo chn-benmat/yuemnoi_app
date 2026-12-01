@@ -67,7 +67,7 @@ def tmp_docs_approved(tmp_path):
 def tmp_docs_tampered(tmp_path):
     persona = _approve(_persona(), PersonaFile)
     persona["voice"] = "changed after approval"
-    skill = _approve(_skill("clarify"), SkillFile)
+    skill = _approve(_skill("catalog"), SkillFile)
     skill["review_criteria"] = "changed after approval"
     return _write(tmp_path, persona, [skill])
 
@@ -84,7 +84,7 @@ def test_draft_rejected_without_flag_even_when_environment_allows(tmp_docs, monk
     # คำสั่งของ repository มาก่อน env ของชุดทดสอบ เพื่อให้ production ตั้งค่าได้จุดเดียวผ่าน Settings
     monkeypatch.setenv("AI_ALLOW_DRAFT_DOCUMENTS", "true")
     with pytest.raises(DocumentNotApproved):
-        SkillDocumentRepository(*tmp_docs, allow_draft=False).skill("clarify")
+        SkillDocumentRepository(*tmp_docs, allow_draft=False).skill("catalog")
 
 
 def test_draft_allowed_with_flag(tmp_docs):
@@ -106,10 +106,20 @@ def test_approved_documents_load_without_flag(tmp_docs_approved, monkeypatch):
 
 def test_system_instruction_starts_with_persona(tmp_docs):
     repo = SkillDocumentRepository(*tmp_docs, allow_draft=True)
-    instruction = repo.system_instruction("clarify")
+    instruction = repo.system_instruction("catalog")
     assert instruction.startswith(repo.persona().voice)
     assert "rule-a" in instruction and "rule-b" in instruction
-    assert instruction.endswith("\n\ninstruction-clarify")
+    assert instruction.endswith("\n\n[catalog]\ninstruction-catalog")
+
+
+def test_instructions_join_persona_and_every_skill_in_order(tmp_docs):
+    repo = SkillDocumentRepository(*tmp_docs, allow_draft=True)
+    instruction = repo.instructions(["answer", "catalog", "answer", "app_help"])
+    assert instruction.startswith(repo.persona().voice)
+    # skill ซ้ำถูกรวมเหลือครั้งเดียว และคงลำดับที่ harness ส่งมา
+    assert instruction.count("instruction-answer") == 1
+    assert (instruction.index("instruction-answer") < instruction.index("instruction-catalog")
+            < instruction.index("instruction-app_help"))
 
 
 def test_digest_mismatch_rejected(tmp_docs_tampered):
@@ -118,7 +128,7 @@ def test_digest_mismatch_rejected(tmp_docs_tampered):
         repo.persona()
     assert not isinstance(persona_error.value, DocumentNotApproved)
     with pytest.raises(RuntimeConfigurationException) as skill_error:
-        repo.skill("clarify")
+        repo.skill("catalog")
     assert not isinstance(skill_error.value, DocumentNotApproved)
 
 
@@ -130,10 +140,10 @@ def test_unknown_skill_rejected(tmp_docs):
 
 def test_skill_id_must_match_file_name(tmp_path):
     persona_path, skills_dir = _write(tmp_path, _persona(), [_skill("converse")])
-    (skills_dir / "app_info.json").write_text(json.dumps(_skill("converse")), encoding="utf-8")
+    (skills_dir / "app_help.json").write_text(json.dumps(_skill("converse")), encoding="utf-8")
     repo = SkillDocumentRepository(persona_path, skills_dir, allow_draft=True)
     with pytest.raises(RuntimeConfigurationException):
-        repo.skill("app_info")
+        repo.skill("app_help")
 
 
 def test_draft_cannot_claim_production(tmp_path):
@@ -150,7 +160,7 @@ def test_repo_files_validate():
     for skill_id in SKILL_IDS:
         skill = repo.skill(skill_id)
         assert skill.skill_id == skill_id and skill.status in ("draft", "approved")
-        assert "Thai" in skill.instruction
+        assert skill.instruction and skill.review_criteria
         assert repo.system_instruction(skill_id).startswith(persona.voice)
 
 
@@ -180,11 +190,22 @@ def test_repo_files_follow_production_gate():
             repo.preload()
 
 
-def test_clarify_review_criteria_cover_question_and_choice_fit():
+def test_review_skill_names_every_issue_kind_and_blocking_rule():
+    from app.domain.entities.turn import BLOCKING_ISSUES, ReviewIssue
     repo = SkillDocumentRepository(SERVICE_ROOT / "knowledge" / "persona.json", SERVICE_ROOT / "knowledge" / "skills",
                                    allow_draft=True)
-    criteria = repo.skill("clarify").review_criteria
-    assert "restated_need" in criteria and "supporting_item_ids" in criteria
+    review = repo.skill("review")
+    kinds = ReviewIssue.model_fields["kind"].annotation.__args__
+    # ผู้ตรวจต้องเห็นนิยามของทุกชนิดปัญหาที่ schema รับ และเกณฑ์ต้องบอกว่าชนิดใดปัดตก
+    assert all(kind in review.instruction for kind in kinds)
+    assert all(kind in review.review_criteria for kind in BLOCKING_ISSUES)
+
+
+def test_catalog_skill_requires_labelled_alternatives_when_nothing_matches():
+    repo = SkillDocumentRepository(SERVICE_ROOT / "knowledge" / "persona.json", SERVICE_ROOT / "knowledge" / "skills",
+                                   allow_draft=True)
+    catalog = repo.skill("catalog")
+    assert "match=alternative" in catalog.instruction and "missing_alternatives" in catalog.review_criteria
 
 
 @pytest.mark.parametrize("name, schema", [("persona", PersonaFile), ("skill", SkillFile)])
