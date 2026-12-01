@@ -122,6 +122,13 @@ async def test_repaired_draft_with_more_problems_loses_to_the_first_draft():
     assert response.response == "ร่างแรก"
 
 
+async def test_repaired_draft_that_answers_everything_beats_many_style_issues():
+    # code review 2026-12-01: ผลรวมน้ำหนักเดิมให้ปัญหาน้ำเสียง 6 ข้อหนักกว่าคำถามที่ไม่ได้ตอบ 1 ข้อ
+    llm = FakeLLM([understanding(), draft("ร่างแรก"), verdict(unanswered=True), draft("ร่างที่ตอบครบ"),
+                   verdict(*["voice"] * 6)])
+    assert (await make_harness(llm).execute(make_request())).response == "ร่างที่ตอบครบ"
+
+
 async def test_repaired_draft_with_fewer_problems_is_published():
     llm = FakeLLM([understanding(), draft("ร่างแรก"), verdict("unclear", "voice"), draft("ร่างที่แก้"),
                    verdict("voice")])
@@ -260,6 +267,19 @@ async def test_budget_without_period_is_compared_per_period_instead_of_guessed()
     assert _payload(llm, 2)["automatic_checks"]["budget_period_stated_by_user"] is False
 
 
+async def test_budget_period_without_rates_in_view_is_not_treated_as_unstated():
+    # code review 2026-12-01: "งบ 300 ต่อวัน" แต่ประกาศที่เห็นคิดรายชั่วโมงเท่านั้น เคยถูกนับว่าผู้ใช้ไม่บอกช่วงเวลา
+    many = [make_item(f"c{i}", rates={"daily": 300}) for i in range(3)] + \
+           [make_item(f"s{i}", category="เครื่องเสียงและอุปกรณ์จัดงาน", rates={"hourly": 100}) for i in range(3)]
+    llm = FakeLLM([understanding(budget=budget(300, "daily"), categories=("เครื่องเสียงและอุปกรณ์จัดงาน",)),
+                   draft(), verdict()])
+    await make_harness(llm, MemoryItems(many), catalog_limit=4).execute(make_request("งบ 300 ต่อวัน มีลำโพงไหม"))
+    payload = _payload(llm, 1)
+    assert payload["budget"]["basis"] == "unit_not_in_catalog"
+    assert "fits_by_period" not in payload["budget"]
+    assert _payload(llm, 2)["automatic_checks"]["budget_period_stated_by_user"] is True
+
+
 async def test_budget_per_unit_reports_how_far_over_each_listing_is():
     llm = FakeLLM([understanding(budget=budget(400, "daily")), draft(), verdict()])
     await make_harness(llm, _shop_with_two_rates()).execute(make_request("ไม่เกินวันละ 400"))
@@ -278,6 +298,28 @@ async def test_cards_the_answer_never_names_are_dropped_and_sent_to_repair():
     issues = _payload(llm, 3)["review_feedback"]["issues"]
     assert any("เต็นท์เดินป่า" in issue["problem"] for issue in issues)
     assert [item.id for item in response.items] == ["phone"]
+
+
+async def test_cards_with_no_names_in_the_text_are_listed_instead_of_dropped():
+    # live 2026-12-01 (budget-02, qa-02): "พิจารณาตัวเลือกต่อไปนี้ได้" แล้วไม่มีรายการและการ์ดเลย
+    text = "ไม่มีชิ้นไหนอยู่ในงบ แต่สามารถพิจารณาตัวเลือกต่อไปนี้ได้"
+    llm = FakeLLM([understanding(), draft(text, picks=[("light", "alternative"), ("phone", "alternative")]),
+                   verdict()])
+    response = await make_harness(llm).execute(make_request("งบพันนึง ใช้ได้ 3 วัน"))
+    expected = text + "\n- **ไฟจัดแสงถ่ายรูป** – ถ่ายวิดีโอได้\n- **Samsung Galaxy S26** – ถ่ายวิดีโอได้"
+    assert response.response == expected
+    assert [item.id for item in response.items] == ["light", "phone"]
+    # ผู้ตรวจเห็นข้อความเดียวกับที่ผู้ใช้จะเห็น และไม่ต้องเสียรอบแก้เพราะการ์ดหาย
+    assert _payload(llm, 2)["draft"]["answer"] == expected
+    assert _stages(llm) == ["planning", "evidence", "review"]
+
+
+async def test_listed_card_reason_does_not_repeat_the_listing_name():
+    written = draft("ไม่มีชิ้นไหนอยู่ในงบ ตัวเลือกที่ใกล้สุดคือ", picks=[("light", "alternative")])
+    written.items[0].reason = "ไฟจัดแสงถ่ายรูป ใช้งานได้ปกติ ราคา 1,500 บาท"
+    llm = FakeLLM([understanding(), written, verdict()])
+    response = await make_harness(llm).execute(make_request("งบพันนึง ใช้ได้ 3 วัน"))
+    assert response.response.endswith("\n- **ไฟจัดแสงถ่ายรูป** – ใช้งานได้ปกติ ราคา 1,500 บาท")
 
 
 async def test_item_ids_and_markdown_in_replies_are_cleaned_before_review():

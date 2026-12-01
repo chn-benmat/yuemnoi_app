@@ -88,13 +88,17 @@ class TurnEvidence:
         return self.presentation["unit_labels"].get(unit, unit)
 
     def budget_basis(self) -> str | None:
-        """งบของผู้ใช้เทียบกับอะไร: เรตต่อหน่วย / ยอดรวมตามระยะเวลาที่ขอ / ยังไม่รู้ช่วงเวลา"""
+        """งบของผู้ใช้เทียบกับอะไร: เรตต่อหน่วย / ยอดรวมตามระยะเวลาที่ขอ / หน่วยที่ไม่มีเรต / ยังไม่รู้ช่วงเวลา"""
         if self.budget is None:
             return None
         if self.filter_units:
             return "per_unit"
         if self.length is not None:
             return "total_for_requested_length"
+        if self.budget.units:
+            # ผู้ใช้บอกช่วงเวลาของงบแล้ว แต่ประกาศที่เห็นไม่มีเรตหน่วยนั้น จึงเทียบงบไม่ได้ ไม่ใช่การไม่บอกช่วงเวลา
+            # (ถ้านับเป็น period_unknown ผู้ตรวจจะเห็นว่าผู้ใช้ไม่ได้บอกช่วงเวลาและติร่างที่ใช้หน่วยของผู้ใช้)
+            return "unit_not_in_catalog"
         return "period_unknown"
 
     def fits_by_period(self) -> dict[str, list[str]] | None:
