@@ -29,7 +29,9 @@ def test_price_on_a_following_bullet_counts():
 
 def test_unknown_budget_period_must_name_every_period():
     # budget-01: "งบ 300" ได้แค่ราคาต่อชั่วโมงแล้วบอกว่าอยู่ในงบทั้งหมด ไม่พูดถึงต่อวัน
-    evidence = _evidence(budget_=budget(300))
+    # ไฟมีทั้งเรตต่อชั่วโมงและต่อวัน เหมือนคลังจริงใน budget-01 จึงต้องพูดถึงทั้งสองช่วง
+    items = [make_item("light", rates={"hourly": 100, "daily": 500}, name="ไฟจัดแสงถ่ายรูป")]
+    evidence = _evidence(items, budget(300))
     written = draft("งบ 300 บาทเช่าได้ **ไฟจัดแสงถ่ายรูป** 100 บาทต่อชั่วโมง", picks=[("light", "exact")])
     issues = automatic_issues(understanding(budget=budget(300)), written, evidence)
     assert [issue.kind for issue in issues] == ["unclear"] and "ต่อวัน" in issues[0].problem
@@ -52,3 +54,31 @@ def test_nothing_within_budget_and_no_items_needs_alternatives():
     cheap = _evidence(items, budget(2000), length(3, "daily"))
     assert automatic_issues(understanding(budget=budget(2000), rental_length=length(3, "daily")),
                             draft("มีของในงบ"), cheap) == []
+
+
+def test_price_after_an_intro_that_names_every_pick_counts():
+    # final review ข้อ 3: บทนำเอ่ยชื่อทุกชิ้นก่อน แล้วค่อยเป็น bullet พร้อมราคา
+    written = draft("แนะนำ **Samsung Galaxy S26** และ **ไฟจัดแสงถ่ายรูป**\n- **Samsung Galaxy S26**\n  ราคา 500 บาทต่อวัน"
+                    "\n- **ไฟจัดแสงถ่ายรูป**\n  ราคา 100 บาทต่อชั่วโมง",
+                    picks=[("phone", "alternative"), ("light", "alternative")])
+    assert automatic_issues(understanding(asks_price=True), written, _evidence()) == []
+
+
+def test_missing_alternatives_only_counts_listings_in_the_wanted_categories():
+    # final review ข้อ 5: ไม่มีโปรเจคเตอร์ และของที่ว่างเป็นเต็นท์คนละหมวด การไม่เสนออะไรคือคำตอบที่ถูก
+    items = [make_item("tent", category="แคมป์ปิงและกิจกรรมกลางแจ้ง", rates={"daily": 2999})]
+    turn = understanding(budget=budget(500, "daily"), categories=("เครื่องเสียงและอุปกรณ์จัดงาน",))
+    assert automatic_issues(turn, draft("ไม่มีโปรเจคเตอร์ให้เช่า"), _evidence(items, budget(500, "daily"))) == []
+
+
+def test_period_mention_accepts_other_wordings_and_only_picked_units():
+    # final review ข้อ 6: "วันละ" ก็คือพูดถึงช่วงวันแล้ว และหน่วยของชิ้นที่ไม่ได้เลือกไม่ต้องพูดถึง
+    items = [make_item("light", rates={"hourly": 100, "daily": 500}, name="ไฟจัดแสงถ่ายรูป"),
+             make_item("bag", category="อื่น ๆ", rates={"weekly": 200}, name="กระเป๋าใบใหญ่")]
+    written = draft("งบ 300 ถ้าคิดชั่วโมงละ 100 เช่า **ไฟจัดแสงถ่ายรูป** ได้ ถ้าวันละ 300 ยังไม่พอ",
+                    picks=[("light", "exact")])
+    presentation = {**PRESENTATION, "unit_labels": {**PRESENTATION["unit_labels"], "weekly": "สัปดาห์"}}
+    evidence = TurnEvidence(items=items, articles=[], unapproved_topics=[],
+                            presentation=presentation_for(presentation, budget(300), items), budget=budget(300),
+                            filter_units=budget_units(items, budget(300)))
+    assert automatic_issues(understanding(budget=budget(300)), written, evidence) == []

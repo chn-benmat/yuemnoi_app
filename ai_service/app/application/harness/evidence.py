@@ -128,10 +128,10 @@ class TurnEvidence:
                                              and rate <= self.budget.maximum]
                 for unit in units}
 
-    def any_within_budget(self) -> bool:
+    def any_within_budget(self, items: list[Item] | None = None) -> bool:
         """มีของที่ว่างและอยู่ในงบตามเกณฑ์ของ budget_basis หรือไม่ (หน่วยที่ไม่มีเรตนับว่าไม่มี เพราะไม่แปลงหน่วย)"""
         basis = self.budget_basis()
-        available = [item for item in self.items if item.is_available]
+        available = [item for item in (self.items if items is None else items) if item.is_available]
         if basis == "per_unit":
             return any(item.fits_budget(self.filter_units, self.budget.maximum) for item in available)
         if basis == "total_for_requested_length":

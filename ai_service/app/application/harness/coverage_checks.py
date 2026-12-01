@@ -12,7 +12,7 @@ from app.domain.entities.turn import AnswerDraft, ReviewIssue, TurnUnderstanding
 def automatic_issues(understanding: TurnUnderstanding, draft: AnswerDraft,
                      evidence: TurnEvidence) -> list[ReviewIssue]:
     return [*_missing_prices(understanding, draft, evidence), *_unstated_periods(draft, evidence),
-            *_missing_alternatives(draft, evidence)]
+            *_missing_alternatives(understanding, draft, evidence)]
 
 
 def _missing_prices(understanding: TurnUnderstanding, draft: AnswerDraft,
@@ -23,7 +23,7 @@ def _missing_prices(understanding: TurnUnderstanding, draft: AnswerDraft,
     picked = [items[pick.item_id] for pick in draft.items]
     # ราคาของชิ้นหนึ่งคือจำนวนเงินระหว่างชื่อชิ้นนั้นกับชื่อชิ้นถัดไป รวมบรรทัดถัดไปใต้ bullet เดียวกัน
     spans = mention_spans(draft.answer, [item.name for item in evidence.items])
-    priced = {name for name, span in spans.items() if AMOUNT_PATTERN.search(span)}
+    priced = {name for name, parts in spans.items() if any(AMOUNT_PATTERN.search(part) for part in parts)}
     return [ReviewIssue(kind="unanswered_question", quote="",
                         problem=f"The user asked the price but the reply gives no price for: {item.name}",
                         fix=f"State the price of {item.name} from its prices field.")
@@ -31,11 +31,16 @@ def _missing_prices(understanding: TurnUnderstanding, draft: AnswerDraft,
 
 
 def _unstated_periods(draft: AnswerDraft, evidence: TurnEvidence) -> list[ReviewIssue]:
-    fits = evidence.fits_by_period()
-    if not fits:
+    if evidence.budget_basis() != "period_unknown":
         return []
+    # เฉพาะหน่วยของชิ้นที่แนะนำ (ไม่มีชิ้นที่แนะนำใช้ของที่ว่าง) และยอมรับทุกถ้อยคำที่มีชื่อหน่วย ("วันละ" "รายวัน")
+    # (final review ข้อ 6: เทียบ "ต่อวัน" ตรงตัว และหน่วยของของที่ไม่เกี่ยวทำให้ต้องแก้โดยไม่จำเป็น)
+    picked = {pick.item_id for pick in draft.items}
+    pool = [item for item in evidence.items if item.id in picked] or [i for i in evidence.items if i.is_available]
+    labels = evidence.presentation["unit_labels"]
+    units = sorted({unit for item in pool for unit in item.rates})
     text = fold_text(draft.answer)
-    missing = [period for period in fits if fold_text(period) not in text]
+    missing = [f"ต่อ{labels.get(unit, unit)}" for unit in units if fold_text(labels.get(unit, unit)) not in text]
     if not missing:
         return []
     return [ReviewIssue(kind="unclear", quote="",
@@ -44,9 +49,14 @@ def _unstated_periods(draft: AnswerDraft, evidence: TurnEvidence) -> list[Review
                             "for every period, including a period where nothing fits.")]
 
 
-def _missing_alternatives(draft: AnswerDraft, evidence: TurnEvidence) -> list[ReviewIssue]:
-    if (evidence.budget is None or draft.items or evidence.any_within_budget()
-            or not any(item.is_available for item in evidence.items)):
+def _missing_alternatives(understanding: TurnUnderstanding, draft: AnswerDraft,
+                          evidence: TurnEvidence) -> list[ReviewIssue]:
+    # นับเฉพาะของในหมวดที่ผู้ใช้ต้องการ ของคนละหมวดที่ว่างอยู่ไม่ใช่ทางเลือกที่ต้องเสนอ (final review ข้อ 5)
+    # หน่วยงบที่ประกาศไม่มีเรตไม่มี over_budget_by ให้อ้าง จึงไม่บังคับในกรณีนั้น
+    wanted = set(understanding.categories)
+    pool = [item for item in evidence.items if item.is_available and (not wanted or item.category in wanted)]
+    if (evidence.budget is None or draft.items or not pool or evidence.budget_basis() == "unit_not_in_catalog"
+            or evidence.any_within_budget(pool)):
         return []
     return [ReviewIssue(kind="missing_alternatives", quote="",
                         problem="Nothing fits the budget and the reply offers no listing.",

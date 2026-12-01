@@ -27,5 +27,5 @@ class FakeLLM:
             raise response
         if capture is not None:
             # review ต้องเป็นโมเดลคนละตัวกับผู้เขียน จึงจำลองชื่อโมเดลแยกให้ตรวจได้
-            capture.provenance = Provenance("fake", "fake-b" if stage == "review" else self.model)
+            capture.provenance = Provenance("fake", "fake-b" if stage in ("review", "shortlist") else self.model)
         return schema.model_validate(response.model_dump())

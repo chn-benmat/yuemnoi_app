@@ -88,9 +88,8 @@ class UnderstandStep:
 class AnswerStep:
     """เขียนคำตอบหนึ่งชิ้นที่ตอบทุกคำถาม ใช้ทั้งรอบแรก (evidence) และรอบแก้ (repair)"""
 
-    def __init__(self, llm: LLMServiceInterface, docs, temperature: float, max_items: int, max_alternatives: int = 2):
+    def __init__(self, llm: LLMServiceInterface, docs, temperature: float, max_items: int):
         self._llm, self._docs, self._temperature, self._max_items = llm, docs, temperature, max_items
-        self._max_alternatives = max_alternatives
 
     def schema(self, item_ids: tuple[str, ...], available_ids: frozenset[str], article_ids: tuple[str, ...],
                web_ids: tuple[str, ...]) -> type[AnswerDraft]:
@@ -109,12 +108,6 @@ class AnswerStep:
             ids = [pick.item_id for pick in draft.items]
             if len(ids) != len(set(ids)):
                 raise PydanticCustomError("answer_duplicate_item", "An item is listed twice")
-            if sum(pick.match == "alternative" for pick in draft.items) > self._max_alternatives:
-                # live 2026-12-01: ทางเลือกเยอะเกินทำให้มีของที่ไม่ช่วยงานปนมา จึงจำกัดจำนวนแทนการให้ผู้ตรวจตัดเอง
-                raise PydanticCustomError(
-                    "answer_too_many_alternatives", "Too many alternative items",
-                    {"provider_requirement": f"Offer at most {self._max_alternatives} alternatives, the ones that "
-                                             "best do the user's job."})
             if any(pick.match == "alternative" and pick.item_id not in available_ids for pick in draft.items):
                 # ทางเลือกต้องเช่าได้จริง ของที่ไม่ว่างแสดงได้เฉพาะเมื่อผู้ใช้ถามถึงชิ้นนั้นเอง (exact)
                 raise PydanticCustomError(
@@ -165,7 +158,10 @@ class ClaimCheckStep:
                                  temperature=self._temperature)
 
     async def run(self, request: GenerationRequest, writer: Provenance) -> StepResult:
-        result = await _generate(self._llm, request, "review", excluded=(writer,))
+        # ใช้ stage shortlist (ไม่มีขั้นอื่นใช้แล้ว) เพราะ cascade จองโควตา stage review ไว้ให้ผู้ตรวจหลักช่องเดียวต่อ turn
+        # ถ้าใช้ stage review จะแย่งช่องนั้นจนทั้ง turn ได้ providers_exhausted (final review ข้อ 1)
+        # shortlist จองโควตาของตัวเองโดยไม่แตะช่องของผู้ตรวจ และยังกันโมเดลผู้เขียนด้วย excluded
+        result = await _generate(self._llm, request, "shortlist", excluded=(writer,))
         if result.provenance == writer:
             raise GuidanceGenerationError("review_model_not_independent")
         return result

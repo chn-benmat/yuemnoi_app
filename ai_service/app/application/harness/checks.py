@@ -142,7 +142,7 @@ def mentions(text: str, name: str, others=()) -> bool:
     return _mention_at(_fold(text), name, other_names) is not None
 
 
-def mention_spans(text: str, names: list[str]) -> dict[str, str]:
+def mention_spans(text: str, names: list[str]) -> dict[str, list[str]]:
     """ข้อความ (ผ่าน fold_text) ตั้งแต่จุดที่เอ่ยชื่อสินค้าแต่ละชิ้นจนถึงชื่อชิ้นถัดไป ไม่ตัดตามบรรทัด
 
     ใช้เมื่อข้อมูลของชิ้นหนึ่งอยู่คนละบรรทัดกับชื่อ เช่น bullet ชื่อแล้วบรรทัดถัดไปเป็นราคา
@@ -151,18 +151,35 @@ def mention_spans(text: str, names: list[str]) -> dict[str, str]:
     folded = _fold(text)
     names = list(dict.fromkeys(names))
     folded_names = {name: _fold(name) for name in names}
-    starts = {}
+    starts: dict[str, list[int]] = {}
     for name, folded_name in folded_names.items():
-        others = [other for other in folded_names.values() if other != folded_name]
-        position = _mention_at(folded, folded_name, others)
-        if position is not None:
-            starts[name] = position
-    ordered = sorted(set(starts.values()))
+        if not folded_name:
+            continue
+        # ทุกตำแหน่งที่เอ่ยชื่อเต็ม: บทนำมักเอ่ยชื่อทุกชิ้นก่อน แล้วค่อยลงรายละเอียดทีละชิ้น (final review ข้อ 3)
+        positions = [index for index in range(len(folded)) if folded.startswith(folded_name, index)]
+        if not positions:
+            others = [other for other in folded_names.values() if other != folded_name]
+            first = _mention_at(folded, folded_name, others)
+            positions = [first] if first is not None else []
+        if positions:
+            starts[name] = positions
+    ordered = sorted({position for positions in starts.values() for position in positions})
     spans = {}
-    for name, position in starts.items():
-        later = [start for start in ordered if start > position]
-        spans[name] = folded[position:later[0] if later else len(folded)]
+    for name, positions in starts.items():
+        spans[name] = []
+        for position in positions:
+            later = [start for start in ordered if start > position]
+            spans[name].append(folded[position:later[0] if later else len(folded)])
     return spans
+
+
+def statement_containing(text: str, quote: str) -> str:
+    """ข้อความย่อย (ตามบรรทัดและจุดจบประโยค) ที่มีคำอ้างนี้ ถ้าหาไม่เจอคืนคำอ้างเอง"""
+    target = _fold(quote)
+    for part in _STATEMENT_SPLIT.split(text or ""):
+        if target and target in _fold(part):
+            return part.strip(" -•*")
+    return quote
 
 
 def fold_text(text: str) -> str:

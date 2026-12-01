@@ -559,7 +559,7 @@ async def test_claim_check_turns_unsupported_camera_claim_into_repair():
                    verdict()])
     response = await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
     # ขั้นตรวจคำอ้างรันเฉพาะร่างแรก ทั้ง turn จึงใช้ 6 call ตามเพดานของ runtime
-    assert _stages(llm) == ["planning", "evidence", "review", "review", "repair", "review"]
+    assert _stages(llm) == ["planning", "evidence", "review", "shortlist", "repair", "review"]
     issue = _payload(llm, 4)["review_feedback"]["issues"][0]
     assert issue["kind"] == "wrong_fact" and issue["quote"] == "ประกาศระบุว่ากล้องใช้งานได้ปกติ"
     assert "ไม่ได้ระบุเรื่องกล้อง" in response.response
@@ -572,7 +572,7 @@ async def test_claim_finding_with_quote_not_in_draft_is_ignored():
     llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
                    _claims(("OPPO Reno16 Pro", "กล้องคมชัดระดับโปร"))])
     response = await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
-    assert _stages(llm) == ["planning", "evidence", "review", "review"] and response.response == _OVERCLAIM
+    assert _stages(llm) == ["planning", "evidence", "review", "shortlist"] and response.response == _OVERCLAIM
 
 
 async def test_repair_that_keeps_a_flagged_claim_is_still_rejected():
@@ -591,8 +591,40 @@ async def test_claim_check_is_skipped_without_listing_claims():
     assert _stages(llm) == ["planning", "evidence", "review"]
 
 
-async def test_claim_check_without_available_model_raises_provider_error():
+async def test_claim_check_failure_does_not_fail_the_turn():
+    # final review ข้อ 2: ขั้นตรวจคำอ้างเป็นด่านเสริม ล้มเองแล้วทั้ง turn ต้องไม่ล้ม (ผู้ตรวจหลักยังเห็น listing_claims)
     llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
                    AllLLMProvidersExhaustedException(code="all_providers_failed")])
-    with pytest.raises(AllLLMProvidersExhaustedException):
-        await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    response = await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    assert response.response == _OVERCLAIM
+
+
+async def test_repair_that_denies_the_claim_with_the_same_words_is_published():
+    # final review ข้อ 4: ร่างที่แก้ใช้คำเดิมในประโยคปฏิเสธ ต้องไม่ถูกนับว่ายังอ้างเกินประกาศ
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
+                   _claims(("OPPO Reno16 Pro", "กล้องใช้งานได้ปกติ")),
+                   draft("ไม่มีกล้อง มี **OPPO Reno16 Pro** แต่ประกาศไม่ได้ระบุว่ากล้องใช้งานได้ปกติหรือไม่",
+                         picks=[("oppo", "alternative")]), verdict()])
+    response = await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    assert "ไม่ได้ระบุ" in response.response
+
+
+async def test_claim_check_is_skipped_when_it_would_leave_no_repair_budget():
+    # final review ข้อ 7: flow general มี 5 call ถ้าตรวจคำอ้างจะเหลือไม่พอสำหรับรอบแก้
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict("unclear"),
+                   draft(_OVERCLAIM + " สภาพสะอาด", picks=[("oppo", "alternative")]), verdict()])
+    response = await make_harness(llm, _oppo_shop(), claim_check=True, guard=CallGuard(llm, maximum=5)).execute(
+        make_request())
+    assert _stages(llm) == ["planning", "evidence", "review", "repair", "review"]
+    assert response.response.endswith("สภาพสะอาด")
+
+
+async def test_extra_alternatives_are_trimmed_and_sent_to_repair_instead_of_rejected():
+    # final review ข้อ 8: การปฏิเสธร่างเคยเป็นต้นเหตุหลักของ structured_output_invalid
+    text = "ไม่มีกล้อง มี **Samsung Galaxy S26** **ไฟจัดแสงถ่ายรูป** และ **เต็นท์เดินป่า**"
+    picks = [("phone", "alternative"), ("light", "alternative"), ("tent", "alternative")]
+    llm = FakeLLM([understanding(), draft(text, picks=picks), verdict(), draft(text, picks=picks[:2]), verdict()])
+    response = await make_harness(llm, max_alternatives=2).execute(make_request())
+    feedback = _payload(llm, 3)["review_feedback"]["issues"]
+    assert any(issue["kind"] == "irrelevant_item" and "เต็นท์เดินป่า" in issue["problem"] for issue in feedback)
+    assert [item.id for item in response.items] == ["phone", "light"]
