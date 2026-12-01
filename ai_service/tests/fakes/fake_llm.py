@@ -17,7 +17,9 @@ class FakeLLM:
     async def generate_structured(self, prompt, schema, system_instruction=None, temperature=None):
         capture = CURRENT_GENERATION.get()
         stage = capture.name if capture is not None else None
-        self.calls.append({"stage": stage, "prompt": prompt, "system_instruction": system_instruction})
+        recovery = capture.recovery_request if capture is not None else None
+        self.calls.append({"stage": stage, "prompt": prompt, "system_instruction": system_instruction,
+                           "recovery_prompt": recovery.prompt if recovery is not None else None})
         if not self.responses:
             raise AssertionError("FakeLLM ไม่มีคำตอบเหลือสำหรับการเรียกนี้")
         response = self.responses.pop(0)

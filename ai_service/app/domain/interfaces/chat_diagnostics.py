@@ -16,9 +16,9 @@ _SAFE_RATE_HEADERS = frozenset({
     "x-ratelimit-remaining-requests", "x-ratelimit-remaining-tokens",
     "x-ratelimit-reset-requests", "x-ratelimit-reset-tokens",
 })
-_CHECKS = frozenset({"relevance", "completeness", "neutral_voice", "choice_equivalence",
-                     "grounding", "context", "followups", "request_understood"})
-_ISSUE_KINDS = frozenset({"semantic", "neutral_voice", "grounding", "context", "choice", "contract"})
+# ชนิดปัญหาของผู้ตรวจ (ReviewIssueKind) บันทึกเฉพาะชนิด ไม่บันทึกข้อความที่อาจมีเนื้อหาของผู้ใช้
+_ISSUE_KINDS = frozenset({"wrong_fact", "invented_policy", "unanswered_question", "missing_alternatives",
+                          "irrelevant_item", "voice", "unclear"})
 # ขอบเขตข้อมูลวินิจฉัยเป็นข้อจำกัดด้านความปลอดภัย ไม่ใช่การกำหนดพฤติกรรมบทสนทนา
 _MAX_EVENTS = 128
 _MAX_DETAILS = 16
@@ -28,12 +28,6 @@ def _identifier(value, *, limit=128):
     if not isinstance(value, str) or not value or len(value) > limit:
         return None
     return value if all(c.isascii() and (c.isalnum() or c in "_./-") for c in value) else None
-
-
-def _pointer(value):
-    if not isinstance(value, str) or not value.startswith("/") or len(value) > 256:
-        return None
-    return value if all(_identifier(part) is not None for part in value.split("/")[1:]) else None
 
 
 def _validation_details(errors):
@@ -55,24 +49,12 @@ def _validation_details(errors):
 def _review_details(review):
     if not isinstance(review, dict):
         return {}
-    issues = []
-    for issue in review.get("issues", [])[:_MAX_DETAILS]:
-        if not isinstance(issue, dict) or issue.get("kind") not in _ISSUE_KINDS:
-            continue
-        pointer = _pointer(issue.get("field_path"))
-        if pointer is not None:
-            issues.append({"kind": issue["kind"], "field_path": pointer})
-    assessments = []
-    for assessment in review.get("assessments", [])[:_MAX_DETAILS]:
-        if not isinstance(assessment, dict) or assessment.get("check") not in _CHECKS:
-            continue
-        if not isinstance(assessment.get("passed"), bool):
-            continue
-        paths = [pointer for value in assessment.get("field_paths", [])[:_MAX_DETAILS]
-                 if (pointer := _pointer(value)) is not None]
-        assessments.append({"check": assessment["check"], "passed": assessment["passed"],
-                            "field_paths": paths})
-    return {"issues": issues, "assessments": assessments}
+    issues = [{"kind": issue["kind"]} for issue in review.get("issues", [])[:_MAX_DETAILS]
+              if isinstance(issue, dict) and issue.get("kind") in _ISSUE_KINDS]
+    details = {"issues": issues}
+    if isinstance(review.get("blocking"), bool):
+        details["blocking"] = review["blocking"]
+    return details
 
 
 @dataclass

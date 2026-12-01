@@ -17,7 +17,13 @@ from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.application.dtos.chat_dto import ChatRequestDTO
-from app.domain.entities.understanding import GoalKind
+# ชนิดเป้าหมายที่เคสเขียนไว้ (ชุดเดิม) แมปเป็นงานของ harness เพื่อไม่ต้องแก้เคสที่เจ้าของตรวจแล้ว
+GoalKind = Literal["equipment_select", "equipment_inspect", "equipment_compare", "app_info",
+                   "external_knowledge", "social", "out_of_scope"]
+GOAL_TASKS: Dict[str, str] = {
+    "equipment_select": "catalog", "equipment_inspect": "catalog", "equipment_compare": "catalog",
+    "app_info": "app_help", "external_knowledge": "web_research", "social": "converse", "out_of_scope": "converse",
+}
 
 # กลุ่มเคสและจำนวนตามแผน Task 10 ระบุกลุ่มด้วย prefix "[กลุ่ม]" ใน note
 # เพื่อให้คนตรวจอ่านกลุ่มได้จากตารางทันทีโดยไม่ต้องมีฟิลด์แยก
@@ -66,6 +72,14 @@ class EvalCase(BaseModel):
         if group not in CASE_GROUPS:
             raise ValueError(f"{self.id}: ไม่รู้จักกลุ่ม {group}")
         return group
+
+    @property
+    def expected_tasks(self) -> List[str]:
+        return list(dict.fromkeys(GOAL_TASKS[kind] for kind in self.expect_goal_kinds))
+
+    @property
+    def acceptable_tasks(self) -> List[str]:
+        return list(dict.fromkeys(GOAL_TASKS[kind] for kind in self.acceptable_goal_kinds))
 
     def to_chat_request(self) -> ChatRequestDTO:
         # context ต้องเป็นของ session เดียวกับคำขอ จึงใช้ session_id จาก context เมื่อมี

@@ -309,7 +309,7 @@ class RuntimeDocument(DraftableDocument):
     stream: StreamPolicy
     quota_ledger: QuotaLedgerPolicy
     stages: StageRouting
-    # monolith = pipeline เดิม; skills เปิดเมื่อ skill pipeline พร้อมและผ่านการอนุมัติ
+    # ค่าตกค้างจากไฟล์ runtime ที่อนุมัติแล้ว ตั้งแต่ 2026-12-01 ทุก turn ใช้ chat harness ไม่ว่าค่านี้เป็นอะไร
     pipeline: Literal["monolith", "skills"]
     retrieve: RetrievePolicy
     search: SearchPolicy

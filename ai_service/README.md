@@ -30,7 +30,7 @@ Python service ของ **Yuemnoi** ใช้ FastAPI เป็น API ให�
 | 💬 Conversation    | ตอบบทสนทนาและรักษาบริบทเฉพาะ session ปัจจุบัน                      |
 | 📚 App information | ใช้ข้อเท็จจริงเกี่ยวกับแอปจาก knowledge ที่มีสถานะอนุมัติ          |
 | 🔎 Catalog         | อ่านคลังจริง, แสดงภาพรวม, รายละเอียด และแนะนำอุปกรณ์ตามความต้องการ |
-| 📝 Clarification   | สร้างแบบสอบถามเมื่อข้อมูลยังไม่ครบ พร้อม question / option IDs     |
+| 🧭 Near items      | ไม่มีของที่ขอ: บอกตรง ๆ แล้วเสนอของที่ใช้แทนได้ (ข้ามหมวดได้) เป็นการ์ด |
 | ⚖️ Comparison      | จัดคำตอบเปรียบเทียบและข้อมูลเทคนิค พร้อม evidence เมื่อมี          |
 | ✅ Response review | ให้ actual model คนละตัวตรวจคำตอบก่อนเผยแพร่                       |
 | ⚡ JSON / SSE      | ส่งผลที่ผ่านการตรวจเป็น JSON หรือ SSE พร้อมการ์ดและ references     |
@@ -41,23 +41,37 @@ Chatbot ใช้ **Cloud APIs** ผ่าน HTTPX adapters ติดตั้�
 
 ### คำตอบเดินทางอย่างไร
 
+ทุกข้อความผ่าน **chat harness** (`app/application/harness/`) ที่ประกอบ persona + skill เข้ากับข้อมูลจริงของ turn
+
 ```mermaid
 flowchart LR
     Flutter["Flutter"] --> Go["Go Gateway"]
-    Go --> Plan["AI Planning"]
-    Plan --> Evidence["Evidence เมื่อจำเป็น"]
-    Evidence --> Review["Review โดย model คนละตัว"]
-    Review --> Check["ตรวจ catalog / knowledge ล่าสุด"]
-    Check --> Reply["Validated JSON / SSE ready"]
-    Catalog["Supabase catalog / approved knowledge"] --> Plan
-    Search["Tavily"] --> Evidence
+    Go --> Understand["Understand: แตกคำถามทุกข้อ + เลือกงาน"]
+    Understand --> Search["Tavily (เฉพาะงาน web_research)"]
+    Understand --> Answer["Answer: persona + skill ของงาน"]
+    Search --> Answer
+    Answer --> Review["Review โดย model คนละตัว"]
+    Review -->|มีข้อเสนอแก้| Repair["แก้หนึ่งรอบ + ตรวจใหม่"]
+    Review -->|ผ่าน| Check["ตรวจ catalog / knowledge ล่าสุด"]
+    Repair --> Check
+    Check --> Reply["JSON / SSE ready"]
+    Catalog["Supabase catalog (ทั้งร้าน) + approved knowledge"] --> Answer
 ```
 
-คำตอบ, แบบสอบถาม, ตัวเลือก, การ์ด, suggested replies และ references ต้องผ่าน review หากถูกปฏิเสธคุณภาพจะกู้ได้หนึ่งรอบและตรวจทั้งคำตอบใหม่ด้วยโมเดลคนละตัว หากยังไม่ผ่านจะคืน error โดยไม่เผยแพร่ draft
+| ขั้น | ทำอะไร | stage ของ cascade |
+| --- | --- | --- |
+| Understand | แตกข้อความเป็น `questions` (ทุกคำถามตามลำดับ) เลือก `tasks` (catalog / app_help / web_research / converse) งบ หมวดที่เกี่ยวข้อง และคำค้นเว็บ | `planning` |
+| Answer | เขียนคำตอบเดียวที่ตอบทุกข้อใน `questions` จากคลังทั้งร้าน บทความแอปที่อนุมัติ และผลค้นเว็บ เลือกการ์ดสินค้า (`exact` / `alternative`) | `evidence` |
+| Review | ผู้ตรวจอิสระคืน `coverage` ต่อคำถาม และ `issues` (`wrong_fact`, `invented_policy`, `unanswered_question`, `missing_alternatives`, `irrelevant_item`, `voice`, `unclear`) | `review` |
+| Repair | แก้หนึ่งรอบตาม feedback แล้วตรวจใหม่ | `repair` → `review` |
+
+กติกาเผยแพร่ (เจ้าของกำหนด 2026-12-01): ปัดตกได้เฉพาะ `wrong_fact` และ `invented_policy` ปัญหาอื่นส่งกลับให้แก้หนึ่งรอบแล้วเผยแพร่ ถ้ารอบแก้ทำให้เกิดข้อเท็จจริงผิดจะใช้ร่างแรกที่ไม่มีปัญหาร้ายแรงแทน ถ้ายังมีข้อเท็จจริงผิดหรือนโยบายที่แต่งหลังแก้แล้ว จะคืน `response_quality_rejected` โดยไม่เผยแพร่ ราคา/สถานะในการ์ดมาจากฐานข้อมูลเสมอ และถ้าสินค้าในการ์ดถูกแก้ระหว่างเขียนจะคืน `catalog_changed`
+
+การตรวจแบบ deterministic: รหัสสินค้า/บทความ/แหล่งเว็บถูกผูกเป็น enum ต่อ turn, ทางเลือกต้องเป็นของที่ว่าง, ยอดรวมตามระยะเวลาที่ขอและผลเทียบงบ (ต่อหน่วย / ยอดรวม / แยกต่อชั่วโมงและต่อวันเมื่อผู้ใช้ไม่บอกช่วงเวลา) คำนวณใน code, การ์ดที่ข้อความไม่เอ่ยชื่อถูกตัด, รหัสสินค้า คำลงท้ายระบุเพศ วรรคตอน fullwidth และรหัส `web:N` ถูกลบก่อนถึงผู้ตรวจ, สรรพนามระบุเพศหรืออักษรภาษาอื่นทำให้ cascade ลองโมเดลสำรอง และจำนวนเงินที่ไม่พบในหลักฐาน (และคำนวณจากเรต x จำนวนไม่ได้) ถูกส่งให้ผู้ตรวจตัดสิน
 
 SSE ส่งคำตอบฉบับครบใน event `ready` แล้วจึงส่ง `metadata`, `delta` และ `done` การทยอยแสดงข้อความจึงเกิดหลังตรวจคำตอบครบแล้ว ส่วน session context ไม่ใช่ระบบเก็บความทรงจำระยะยาวตามบัญชี
 
-ก่อน `ready` บริการส่ง `event: status` พร้อม `step` และ `message` ตามขั้นตอนจริง: `preparing` เตรียมข้อมูล, `planning` วิเคราะห์คำถาม, `evidence` สร้างคำตอบ, `review` ตรวจคำตอบ และ `repair` ปรับปรุงคำตอบเมื่อผลตรวจไม่ผ่าน สถานะผูกกับแต่ละคำขอและส่งทันทีที่เริ่มขั้นตอน จึงอาจข้ามขั้นที่ไม่ได้ใช้หรือกลับมาตรวจหลังปรับปรุง โดยไม่เพิ่มการเรียกโมเดล เมื่อ client ปิด stream งานที่กำลังทำจะถูกยกเลิก
+ก่อน `ready` บริการส่ง `event: status` พร้อม `step` และ `message` ตามขั้นตอนจริง: `preparing` เตรียมข้อมูล, `planning` วิเคราะห์คำถาม, `evidence` สร้างคำตอบ, `review` ตรวจคำตอบ และ `repair` ปรับคำตอบเมื่อผู้ตรวจมีข้อเสนอแก้ สถานะผูกกับแต่ละคำขอและส่งทันทีที่เริ่มขั้นตอน จึงอาจข้ามขั้นที่ไม่ได้ใช้หรือกลับมาตรวจหลังปรับปรุง โดยไม่เพิ่มการเรียกโมเดล เมื่อ client ปิด stream งานที่กำลังทำจะถูกยกเลิก
 
 <a id="stack"></a>
 
@@ -309,9 +323,7 @@ curl http://localhost:8000/api/chat \
 
 สำหรับ SSE ใช้ route `/api/chat/stream` และเพิ่ม `-N` ใน curl คำขอรองรับ `message` หรือ legacy `query` รวมถึง optional session / history / context / questionnaire fields ตาม Swagger schema
 
-`questionnaire_answers` ใช้ `question_id` และ `option_id` หรือ `text` ที่ตรงกับ context `active_question_id` ระบุคำถามที่แสดงอยู่ โดยยังส่ง raw message ให้ semantic planner วิเคราะห์เอง
-
-คำถามที่เปลี่ยนตามคำตอบก่อนหน้าใช้ `branch_question_id` อ้างคำถามก่อนหน้า และ `branch_choices` / `branch_titles` จับคู่ด้วยรหัสช้อยของคำถามนั้น `choices` รวมรหัสช้อยทุกเวอร์ชันสำหรับตรวจคำตอบ; เวอร์ชันตามเงื่อนไขใช้รหัสช้อยที่มีรหัสต้นทางนำหน้า เมื่อมีคำตอบต้นทาง ระบบรับเฉพาะช้อยของเวอร์ชันนั้น ข้อความที่พิมพ์เองยังส่งเป็น `text` ของข้อที่ตอบจริง โดยไม่คาดเดารหัสช้อยจากข้อความ
+`questionnaire_answers`, `questionnaire_skipped` และ `context` ยังรับได้ตาม schema เดิมเพื่อให้ client รุ่นก่อนส่งได้ harness อ่านคำตอบที่เลือกเป็นข้อความในบทสนทนา และใช้ `context` เฉพาะตีความการอ้างถึงรอบก่อน (เช่น "ตัวนี้") ไม่สร้างแบบสอบถามใหม่: คำตอบจะตอบจากข้อมูลที่มีก่อน แล้วถามต่อสั้น ๆ ผ่าน `suggested_replies` เมื่อจำเป็น
 
 <a id="runtime"></a>
 
@@ -325,7 +337,7 @@ curl http://localhost:8000/api/chat \
 | [chat_client_runtime.json](config/chat_client_runtime.json)        | History / transport / response-ready configuration ร่วมของ Flutter และ Go       |
 | [config/schemas](config/schemas/)                                  | JSON schemas ของ contracts                                                      |
 
-Runtime ใช้ version `2026-11-29-skill-pipeline` (อนุมัติแล้ว 2026-11-30 พร้อม persona และ skill ทั้ง 7 ไฟล์ และตั้ง `pipeline: "skills"` เป็นค่าที่ใช้จริง; trace skill pipeline ด้วย `python -m app.interface.cli.capture_chat_diagnostics --pipeline skills ...`) ส่วน interpretation policy ใช้ `2026-10-10-relevant-public-app-information` เอกสารเหล่านี้มี validation และ approval digest การแก้เนื้อหาต้องผ่าน workflow ที่รักษา approval ให้ตรงกับเนื้อหา เมื่อ runtime / policy เปลี่ยนหลังโหลดต้อง restart service
+Runtime ใช้ version `2026-11-29-skill-pipeline` (อนุมัติใหม่ 2026-12-01 หลังเปลี่ยนลำดับผู้ตรวจเป็น Qwen 3.8 27B ก่อน เพราะ GPT-OSS 20B ไม่รายงานปัญหาในเคสที่มีข้อเท็จจริงผิด ค่าใช้จ่ายต่อคำถามจึงสูงขึ้นราว 2.7 เท่า) ค่า `pipeline` และ `stages.shortlist` ยังอยู่ในไฟล์แต่ไม่มีผล ทุก turn ใช้ chat harness; persona และ skill ทั้ง 7 ไฟล์ (understand, answer, catalog, app_help, web_research, converse, review) อนุมัติแล้ว 2026-12-01 ส่วน interpretation policy ใช้ `2026-10-10-relevant-public-app-information` เอกสารเหล่านี้มี validation และ approval digest การแก้เนื้อหาต้องผ่าน workflow ที่รักษา approval ให้ตรงกับเนื้อหา เมื่อ runtime / policy เปลี่ยนหลังโหลดต้อง restart service
 
 Workflow ฉบับร่างของ runtime, persona และ skill:
 
@@ -334,38 +346,32 @@ Workflow ฉบับร่างของ runtime, persona และ skill:
 3. เจ้าของตรวจเนื้อหาแล้วพิมพ์ digest ของทุกไฟล์ด้วย `.\.venv\Scripts\python.exe -m app.infrastructure.runtime.print_digests` (อ่านอย่างเดียว ไม่แก้ไฟล์ และไม่ต้องตั้ง env เพราะเปิด draft เฉพาะตอน validate ภายในคำสั่ง) ผลแต่ละบรรทัดคือ `path<TAB>status<TAB>content_sha256` ครบ runtime, `knowledge/persona.json` และ `knowledge/skills/*.json` ทั้ง 7 ไฟล์ เทียบเท่ากับเรียก `RuntimeDocument` / `PersonaFile` / `SkillFile` (จาก `app.infrastructure.knowledge.skill_document_repository`) `.model_validate(value, context={"allow_draft": True}).digest_when_approved()` ทีละไฟล์
 4. เจ้าของตั้ง `status: "approved"`, `production_enabled: true`, `approved_by`, `approved_at` (ISO 8601 พร้อม timezone) และ `content_sha256` เป็นค่าจากข้อ 3 ของไฟล์นั้น โดยไม่แก้ฟิลด์อื่น แล้ว restart service ไฟล์ persona และ skill ใช้ขั้นตอนเดียวกับ runtime ทุกข้อ ถ้าแก้เนื้อหาหลังพิมพ์ digest ต้องพิมพ์ใหม่
 
-ผลของการอนุมัติ runtime ฉบับนี้ต่อ monolith (ยังใช้ได้เมื่อตั้ง `pipeline: "monolith"` และอนุมัติใหม่): ค่าใน `config/ai_runtime.json` ใช้ร่วมกันทั้งสอง pipeline เมื่ออนุมัติแล้ว `stages.planning.reasoning_effort: "medium"` จะมีผลกับ planner ของ monolith ด้วย (ช้าลงและใช้ token มากขึ้นต่อ turn) และ `search.depth: "advanced"` จะมีผลกับการค้น Tavily ของ monolith ด้วย (2 credits ต่อการค้น แทน 1 ของ basic) รวมทั้งเพดาน logical calls เพิ่มเป็น general 5 / equipment 6 ถ้าเจ้าของต้องการให้ monolith ทำงานเหมือนเดิม ให้ตั้ง `stages.planning.reasoning_effort` กลับเป็น `"low"` และ/หรือ `search.depth` เป็น `"basic"` ก่อนพิมพ์ digest และอนุมัติ
-
 ลำดับที่แนะนำก่อน merge/deploy:
 
 1. เติม `evaluation.price_per_million_tokens` ของทุกโมเดลใน runtime ก่อน เพราะฟิลด์นี้อยู่ในเนื้อหาที่คิด digest การเติมราคาหลังอนุมัติจะทำให้ digest ไม่ตรงและ service ไม่ start
 2. ตรวจ/แก้ฉบับร่างของ runtime, persona และ skill ทั้ง 7 ไฟล์ (รวมการตัดสินค่า planning effort / search depth ข้างบน)
 3. พิมพ์ digest แล้วอนุมัติ runtime, persona และ skill ทุกไฟล์ตามข้อ 3–4
-4. จากนั้นจึง merge/deploy เท่านั้น runtime ที่ยังไม่อนุมัติทำให้ service ล้มตั้งแต่ startup (`runtime_document_invalid`) เว้นแต่ process env มี `AI_ALLOW_DRAFT_DOCUMENTS=true` และเมื่อตั้ง `pipeline: "skills"` service จะอ่าน persona และ skill ทุกไฟล์ตอน start ไฟล์ draft จะทำให้ล้มตั้งแต่ startup (`document_not_approved`) ไม่ใช่ล้มทีละ request
+4. จากนั้นจึง merge/deploy เท่านั้น runtime ที่ยังไม่อนุมัติทำให้ service ล้มตั้งแต่ startup (`runtime_document_invalid`) เว้นแต่ process env มี `AI_ALLOW_DRAFT_DOCUMENTS=true` และ service อ่าน persona และ skill ทุกไฟล์ตอน start ไฟล์ draft จึงทำให้ล้มตั้งแต่ startup (`document_not_approved`) ไม่ใช่ล้มทีละ request
 
-คำขอภายในใช้ `input_tables`, `input_references` และ `input_dictionary` ลดข้อมูลซ้ำแบบคืนต้นฉบับได้ Groq ใช้รหัสอ้างอิงสั้นเฉพาะคำขอ แล้วแปลงกลับก่อนตรวจ provenance คำขอ retry และ DTO หน้าแชตเก็บ IDs และคำตอบเดิม Context ละค่าเริ่มต้นที่ว่างหรือไม่ทราบ
+**Persona และ skill:** `knowledge/persona.json` กำหนดน้ำเสียง (ไทยสุภาพ เป็นกลาง ไม่ลงท้ายครับ/ค่ะ ประโยคแรกตอบสิ่งที่ถามตรง ๆ) และหลักความซื่อตรง ส่วน `knowledge/skills/*.json` แต่ละไฟล์มี `instruction` และ `review_criteria`:
 
-ข้อมูลแอปใช้เฉพาะเรื่องที่ผู้ใช้ถาม การเลือกบทความร่วมกับงานคลังต้องสอดคล้องกับคำขอแอปเพิ่มเติมใน `additional_goals` ไม่สร้างเป้าหมายจากตัวเลือกในดัชนีความรู้ หากผู้ใช้ถามทั้งสินค้าและแอป ระบบแสดงข้อเท็จจริงฉบับผู้ใช้ที่อนุมัติแล้วเฉพาะเรื่องที่ถาม แผน AI ต้องแยกงานสินค้าที่ยังต้องตอบใน `evidence_goal` ขั้น evidence รับเฉพาะงานนี้พร้อมข้อกำหนดและหลักฐานสินค้า โดยทราบผ่าน `app_information_projected` ว่าส่วนแอปแสดงแล้ว รอบ repair แก้เฉพาะส่วนสินค้าและรักษาข้อเท็จจริงแอปเดิม ส่วนรอบ review ยังเห็นคำขอและคำตอบครบทั้งชุดเพื่อตรวจความเกี่ยวข้องของทุกย่อหน้า แม้ต้นฉบับจะเป็นข้อมูลที่อนุมัติแล้วก็ตาม
+| skill | ใช้เมื่อ |
+| --- | --- |
+| `understand` | ทุก turn: แตกคำถามทุกข้อ เลือกงาน งบ หมวด และคำค้นเว็บ |
+| `answer` | ทุก turn: กติกากลางของผู้เขียน (ตอบทุกข้อตามลำดับ ใช้เฉพาะหลักฐาน การ์ด exact/alternative) |
+| `catalog` | งานสินค้า: ไม่มีของที่ขอให้บอกก่อนแล้วเสนอของที่ใช้แทนได้ (ข้ามหมวดได้) งบ การเทียบ ค่าปรับรายประกาศ |
+| `app_help` | งานเรื่องแอป: ตอบตรงคำถามจากบทความที่อนุมัติ ไม่แต่งนโยบาย |
+| `web_research` | ความรู้ทั่วไป/เทคนิคจาก Tavily |
+| `converse` | ทักทาย ข้อความไม่ชัด และคำขอนอกขอบเขต |
+| `review` | ผู้ตรวจอิสระ: นิยามชนิดปัญหาและข้อที่ปัดตก |
+
+harness ส่ง persona + `answer` + skill ของงานที่ตีความได้ให้ผู้เขียน และส่ง `review` + `review_criteria` ของ skill เดียวกันให้ผู้ตรวจ ผู้เขียนเห็นคลังทั้งร้าน (ถ้าเกิน `retrieve.max_candidates` จะใช้หมวดที่ขั้นเข้าใจคำถามเลือก) และบทความแอปที่อนุมัติทุกบทความ prompt ส่งเป็น JSON ตามต้นฉบับ ไม่แปลงเป็นตารางหรือ handle (`@refN`) แบบเดิมที่โมเดลเคยคัดลอกไปแสดงผู้ใช้
 
 **แก้ knowledge ของแอป:** แก้ข้อความ/แหล่งอ้างอิงใน `knowledge/app_knowledge.json` ให้ตรงหน้าจอหรือโค้ดของแอป แล้วรัน `.\.venv\Scripts\python.exe -m app.interface.cli.approve_knowledge` (ตรวจอย่างเดียว) และ `... approve_knowledge --approve --approved-by <ชื่อ>` เพื่ออนุมัติบทความที่ถูกแก้ `tests/infrastructure/test_app_knowledge_tooling.py` จะล้มเมื่อไฟล์ในแอปที่บทความอ้างถูกย้ายหรือลบ
 
 **Hot reload ปิดเป็นค่าเริ่มต้น** (`HOT_RELOAD=false`) เพราะบน Windows uvicorn ขึ้น Reloading แต่บางครั้งไม่ได้โหลดโค้ดใหม่ เปิดได้ด้วย `HOT_RELOAD=true` ใน `.env` และต้องรีสตาร์ตเองเสมอเมื่อแก้ runtime/policy
 
-`knowledge/app_knowledge.json` version `4-app-policies-2026-11-30` สรุปจากเงื่อนไขการให้บริการ นโยบายความเป็นส่วนตัว และโค้ดปัจจุบันของแอป (การชำระเงินตอนนัดรับ ยืนยันตัวตน ค่าปรับ ยกเลิก มัดจำ ลบบัญชี การติดต่อ) ใช้ข้อความข้อเท็จจริงสำหรับผู้ใช้ พร้อมคงหลักฐานอ้างอิงและ approval digest ของแต่ละบทความ รายละเอียดการพัฒนาไม่อยู่ในข้อความที่จะนำไปตอบ ส่วนข้อจำกัดจริงของฟีเจอร์ยังคงอยู่ ตรวจ regression ด้วย `.\.venv\Scripts\python.exe -m pytest tests/test_unsolicited_app_documents.py -q`
-
-Native planning ใช้ `analysis` และ `budget_period` ซึ่งแยกช่วงเวลาที่ผู้ใช้ระบุออกจาก `catalog_unit` ที่จำกัด enum ตามคลังจริง ถ้าหน่วยไม่ตรงกันต้องคงช่วงเวลาผู้ใช้และไม่แปลงราคา ข้อเท็จจริงเชิงปริมาณรับ JSON number แล้วแปลง representation เป็น string ใน domain เดิม Provider decoding ตรวจฟิลด์บังคับทุกระดับและรับเฉพาะชื่อฟิลด์จาก native schema ก่อนเติม domain defaults แล้วตรวจชนิดข้อมูลแบบ strict; JSON ผิด schema ไม่ผ่านด้วยการ coercion และไม่ถูกแจ้งเป็นโควต้าหรือคิวเพียงเพราะ JSON ผิด
-
-Native stage ใช้ `response_mode` เป็นตัวแยกประเภทเดียว และเก็บการเลือกงานคลังใน `catalog_operation.kind` เพื่อให้ Groq รับ union schema ได้ การแปลงกลับเข้า domain คง `catalog_operation` เดิมไว้ ขั้นวางแผนเห็นชื่อ/หมวดของสินค้าที่พร้อมเช่าและช่วงราคาตามหมวดกับหน่วยจริง; ขั้นสร้างคำแนะนำยังอ่านรายละเอียดเต็ม ช้อยงบต้องเป็นเพดานพร้อมหน่วยที่ชัดเจน หรือไม่จำกัดงบ และคำตอบล่าสุดใช้แก้ความเข้าใจเดิมที่ขัดกัน
-
-สถานะ `next_action`, `information_sufficient` และ `missing_slots` ใน domain/API มาจาก stage และ dimension ของคำถามที่โมเดลเลือก จึงไม่สร้างข้อมูลซ้ำที่ขัดกันใน `analysis` การตรวจอิสระต้องอ้างฟิลด์จริงอย่างน้อยหนึ่งฟิลด์สำหรับ relevance, completeness และ neutral_voice ก่อนอนุมัติคำตอบ
-
-คำถามทั่วไปมี 3–4 ช้อยที่ตอบมิติของคำถามและสัมพันธ์กับเป้าหมายผู้ใช้ ไม่ใช้หมวดหมู่ที่ทราบแล้วมาเป็นตัวเลือกซ้ำ จำนวนกำหนดใน `questionnaire_choices` ของ interpretation policy และตรวจทั้งขั้นวางแผนกับขั้นแก้คำตอบ ผู้ตรวจอิสระประเมินความเกี่ยวข้องของช้อยทุกเวอร์ชันด้วย
-
-`questionnaire_flow.single_batch_per_goal` กำหนดให้รวบรวมข้อมูลสำคัญที่ยังขาดไว้ในคำถามชุดแรกภายในเพดานเดิม ใช้ conditional branches สำหรับข้อที่ขึ้นกับคำตอบก่อนหน้า แอปตอบทุกข้อในชุดได้โดยไม่เรียก AI ระหว่างข้อ เมื่อคำตอบครอบคลุมทุก ID ของคำถามปัจจุบัน service ส่ง `questionnaire_complete` ให้ planner / reviewer / repair และป้องกันการเริ่มชุดใหม่ในเป้าหมายเดิม ให้ตอบจากข้อมูลและหลักฐานที่มีโดยระบุข้อจำกัดแทนการแต่งความชอบที่ยังไม่ทราบ คำตอบพิมพ์เองนับว่าตอบแล้ว ส่วน `active_question_id` อย่างเดียวไม่นับ เป้าหมายใหม่ยังเริ่มชุดใหม่ได้ ตรวจ regression ด้วย `.\.venv\Scripts\python.exe -m pytest tests/test_single_batch_questionnaire.py -q`
-
-คำถาม `budget_max` มี 5 ช้อย: เพดานงบต่อวันสองตัว ต่อชั่วโมงสองตัว และ `unrestricted_choice` สำหรับไม่จำกัดงบ จำนวนต่อหน่วยและหน่วยกำหนดใน policy โมเดลเสนอเพดานจากบริบทราคาคลังจริง โดยเพดานงบเป็นความยินดีจ่ายของผู้ใช้ จึงต่างจากค่าเช่าจริงและอาจต่ำกว่าหรือสูงกว่าราคาสินค้าได้ ห้ามอ้างว่าเป็นข้อเสนอเช่าหรือแปลงราคาระหว่างหน่วย ส่งข้อความช้อยงบทั้งประโยคเป็น `action_value` เพื่อรักษาหน่วย และรองรับ conditional branches ครบทั้งห้าคำตอบ Native evidence ยังจำกัดรหัสสินค้าที่เลือกเป็น enum ของรายการที่ผ่านสถานะและเพดานราคาจริง แต่การพิจารณาว่าเหมาะกับงานยังเป็นการตัดสินของโมเดลและผู้ตรวจอิสระ
-
-การวางแผน รอบตรวจ และรอบกู้ใช้คำตอบแบบสอบถามที่เลือกจริงพร้อม label/value/IDs; เมื่อครบทุกคำถามจึงละตัวเลือก UI เก่าที่ไม่ได้เลือก DTO ต้นฉบับและข้อมูลสำหรับ retry ยังคงเดิม แบบสอบถามที่ยังตอบไม่ครบเก็บตัวเลือกทั้งหมด รอบตรวจสินค้าคง scalar facts ทั้งคลังและ description เต็มของทุกรายการที่ draft อ้าง `description_scope` ระบุว่ารายการอื่นยังไม่ทราบรายละเอียดใน view นี้; no_matches ที่ไม่อ้างสินค้าเก็บ description ทั้งคลัง ผู้ตรวจรอบสุดท้ายสร้าง view ใหม่ตามรายการที่คำตอบกู้อ้าง ไม่ถือรายละเอียดที่ละไว้ว่าไม่มีหรือเข้ากันไม่ได้
+`knowledge/app_knowledge.json` version `4-app-policies-2026-11-30` สรุปจากเงื่อนไขการให้บริการ นโยบายความเป็นส่วนตัว และโค้ดปัจจุบันของแอป (การชำระเงินตอนนัดรับ ยืนยันตัวตน ค่าปรับ ยกเลิก มัดจำ ลบบัญชี การติดต่อ) ใช้ข้อความข้อเท็จจริงสำหรับผู้ใช้ พร้อมคงหลักฐานอ้างอิงและ approval digest ของแต่ละบทความ รายละเอียดการพัฒนาไม่อยู่ในข้อความที่จะนำไปตอบ ส่วนข้อจำกัดจริงของฟีเจอร์ยังคงอยู่
 
 ### Provider profiles ใน configuration ปัจจุบัน
 
@@ -375,17 +381,17 @@ Native stage ใช้ `response_mode` เป็นตัวแยกประ�
 | Groq fallback 1   | `openai/gpt-oss-20b`      | เปิด       |
 | Groq fallback 2   | `qwen/qwen3.8-27b`       | เปิด เป็นตัวสำรอง Preview ที่ผู้ใช้อนุมัติ |
 
-Planning / evidence / repair เรียง GPT-OSS 120B → Qwen 3.8 → GPT-OSS 20B ส่วน review เรียง GPT-OSS 20B → Qwen 3.8 → GPT-OSS 120B และตัดโมเดลผู้เขียน draft ปัจจุบันออกเสมอ รอบปกติจึงใช้คู่ 120B / 20B; Qwen รับหน้าที่สำรองเมื่อคู่หลักตัวหนึ่งไม่พร้อม เมื่อเหลือโมเดลเดียวที่ใช้งานได้จะคืน structured error เพราะไม่มีผู้ตรวจอิสระ แต่ละ logical call ยังคงลอง HTTP ได้สูงสุดสองครั้ง และข้าม profile ที่ถูกปิดหรือพักไว้ได้
+Planning / evidence / repair เรียง GPT-OSS 120B → Qwen 3.8 → GPT-OSS 20B ส่วน review เรียง Qwen 3.8 → GPT-OSS 20B → GPT-OSS 120B และตัดโมเดลผู้เขียน draft ปัจจุบันออกเสมอ รอบปกติจึงใช้คู่ 120B เขียน / Qwen ตรวจ; GPT-OSS 20B รับหน้าที่สำรองเมื่อ Qwen ไม่พร้อม เมื่อเหลือโมเดลเดียวที่ใช้งานได้จะคืน structured error เพราะไม่มีผู้ตรวจอิสระ แต่ละ logical call ยังคงลอง HTTP ได้สูงสุดสองครั้ง และข้าม profile ที่ถูกปิดหรือพักไว้ได้
 
 Groq 403 ที่ระบุ `model_permission_blocked_org` หรือ `model_permission_blocked_project` จะพักเฉพาะโมเดลนั้นตาม `circuit_open_seconds` และลองรุ่นอื่น ส่วน 401 / 403 ที่ไม่ระบุว่าเป็นสิทธิ์เฉพาะโมเดลยังระงับ provider ตามเดิม ดู [model permissions](https://console.groq.com/docs/model-permissions)
 
-GPT-OSS ทั้งสองเป็น Production; Qwen 3.8 เป็น Preview ที่ผู้ใช้อนุมัติให้ทดสอบและใช้สำรอง และอาจถูกยุติบริการโดยแจ้งล่วงหน้าสั้น ๆ ตาม [Groq models](https://console.groq.com/docs/models) ทั้งสามรองรับ [strict structured output](https://console.groq.com/docs/structured-outputs) แต่ schema ที่ถูกต้องไม่รับรองข้อเท็จจริง คำตอบ SSE ส่งหลัง validate และ review ครบแล้ว ผู้ตรวจได้รับรายการ JSON pointers ของ surface ที่มีจริงใน draft และยังตรวจ exact paths / quoted spans ทุกครั้ง
+GPT-OSS ทั้งสองเป็น Production; Qwen 3.8 เป็น Preview ที่ผู้ใช้อนุมัติให้ทดสอบและใช้สำรอง และอาจถูกยุติบริการโดยแจ้งล่วงหน้าสั้น ๆ ตาม [Groq models](https://console.groq.com/docs/models) ทั้งสามรองรับ [strict structured output](https://console.groq.com/docs/structured-outputs) แต่ schema ที่ถูกต้องไม่รับรองข้อเท็จจริง คำตอบ SSE ส่งหลัง validate และ review ครบแล้ว
 
 ก่อนส่งต่อ structured output จะตรวจว่า Groq จบคำตอบด้วย `finish_reason: stop` และไม่มี refusal หรือ tool call จากนั้นอ่าน JSON โดยปฏิเสธ keys ซ้ำ, `NaN`, `Infinity` และตัวเลขที่เกินช่วง float ตรวจ JSON ต้นฉบับด้วย [jsonschema](https://python-jsonschema.readthedocs.io/en/stable/validate/) ตาม native schema ทุกระดับ รวมถึง union / `$ref`, required keys และค่าขอบเขต ก่อนตรวจ Pydantic แบบ strict และ semantic validators จึงไม่ยอมให้ default หรือการละ extra fields ของ Pydantic กลบข้อมูลที่ผิดสัญญา
 
 ผลที่ไม่ผ่านใช้ failover เดิมภายใน budgets เดิม โดยส่งรหัสข้อผิดพลาดและคำอธิบายเงื่อนไขที่ validator ระบุจาก schema/policy พร้อมตำแหน่งฟิลด์ที่ปลอดภัย ไม่ส่งค่าที่ผิดหรือข้อความ exception เมื่อหมดทางเลือก `/api/chat` คืน HTTP 503 พร้อม `detail.error_code: structured_output_invalid` และ SSE คืน `event: error` พร้อมรหัสเดียวกัน โดยไม่ส่ง draft ที่ไม่ผ่าน การตรวจนี้รับรองเฉพาะการยอมรับผลตาม schema และ validators ที่กำหนด ไม่รับรองว่าทุกคำขอจะสำเร็จหรือข้อเท็จจริงจะถูกต้อง 100%; ไม่มี retry จาก library เพิ่มซ้อนกับ cascade
 
-ทดสอบขอบเขต structured output แบบ offline ได้ด้วย `.\.venv\Scripts\python.exe -m pytest tests/test_structured_output_boundary.py tests/test_provider_runtime.py tests/test_structured_failover_feedback.py -q` ครอบคลุม JSON ที่ถูกตัด, refusal, non-finite numbers, union / default fields, reference handles, domain validators และ error JSON / SSE
+ทดสอบ schema ต่อ turn และการแปลงเป็น strict output แบบ offline ได้ด้วย `.\.venv\Scripts\python.exe -m pytest tests/application/harness tests/infrastructure/test_provider_schema_feedback.py -q`
 
 Groq ใช้แผนที่บัญชีเลือกไว้; ผู้ใช้อนุมัติ Developer Plan และงบรายเดือน USD 5 ใน Console ค่าใช้จ่ายคิดตามการใช้งานทุกโมเดลร่วมกัน การตั้งงบต้องทำที่ [Billing → Limits](https://console.groq.com/settings/billing/limits) และยอดอัปเดตอาจช้า 10–15 นาทีตาม [Spend Limits](https://console.groq.com/docs/spend-limits) จึงไม่ใช่เพดานค่าใช้จ่ายที่แอปนี้รับประกันได้
 
@@ -396,12 +402,10 @@ Groq ใช้แผนที่บัญชีเลือกไว้; ผู�
 รายการนี้อ้างอิง JSON ใน checkout; ไม่ได้ยืนยันสิทธิ์หรือความพร้อมของผู้ให้บริการ ณ เวลาที่ติดตั้ง รายละเอียดเหตุผลการปิดอยู่ใน `disabled_reason` ลำดับ model ยังมีสถานะ `pending_development_measurement` และไม่มี measurement artifact ใน runtime
 
 - ทุก flow ใช้ validated-answer deadline **30s**, target **15s**; คำตอบพร้อมก่อนส่งได้ทันที
-- General ใช้ได้สูงสุด **4 logical calls**; equipment / technical สูงสุด **5** แต่ละ logical call มี failover ได้ไม่เกิน **1**
-- เมื่อผู้ตรวจปฏิเสธคุณภาพ สร้างคำตอบใหม่ใน response mode เดิมได้หนึ่งครั้ง แล้วตรวจทั้งคำตอบใหม่ด้วยโมเดลที่ไม่ได้เขียนคำตอบนั้น หากยังไม่ผ่านจะไม่ส่ง draft หรือการ์ดใด ๆ; โควต้าและเวลารวมยังต้องเพียงพอ
-- Native review schema ใช้ object ที่บังคับ assessment ครบทุกหัวข้อ (`relevance`, `completeness`, `neutral_voice`, `choice_equivalence`, `grounding`, `context`, `followups`) จึงส่งหัวข้อซ้ำแล้วขาดหัวข้ออื่นไม่ได้ ต่างจากการบังคับ array ให้ครบเจ็ดรายการ; domain review เดิมยังเป็นรายการพร้อมชื่อหัวข้อสำหรับ diagnostics และ repair
-- คำขอ ประวัติ และคำตอบแบบสอบถามที่เลือกส่งให้ผู้ตรวจเป็นข้อความและ object ที่อ่านได้ตรง ๆ เพื่อให้เห็นความต้องการเดิมและ label/value ครบ โดยคลังหลักฐานยังบีบอัดได้ เกณฑ์แต่ละหัวข้อแยกหน้าที่ชัดเจนและประเมินข้อความร่วมกับการ์ดคำถาม จึงไม่ต้องทวนช้อยหรืองบในข้อความเกริ่นทุกครั้ง
-- Schema วางแผนที่ผูก ID เอกสารตามคลังจริงคงคำอธิบายขอบเขตการเลือกหัวข้อไว้ ให้เลือกเฉพาะข้อมูลที่ผู้ใช้ร้องขอ และใช้ภาษาไม่ระบุเพศในคำเชิญตอบคำถาม แม้ประวัติแชตจะมีน้ำเสียงต่างกัน
-- จองผู้ตรวจเบื้องต้นตาม `initial_review_reserve_tokens` แล้วปรับตาม payload จริง ถ้าจองเผื่อได้ จะจองตรวจครั้งแรก/กู้/ตรวจครั้งสุดท้ายพร้อมกัน; ถ้าเผื่อไม่ได้ยังตรวจ draft แรกได้ ก่อนเริ่มกู้ต้องจองทั้งผู้เขียนและผู้ตรวจอิสระให้ครบใน transaction เดียว คำตอบที่ตรวจผ่านไม่ถูกกันเพียงเพราะรอบกู้ที่ยังไม่จำเป็นไม่มีโควต้า คืนเฉพาะ reservation ที่ยังไม่ส่ง HTTP และเก็บยอดที่ใช้จริงเสมอ
+- harness ใช้ logical calls สูงสุด **5** ต่อ turn (Understand, Answer, Review, Repair, Review) ภายในเพดานของ runtime (general 5 / equipment และ technical 6) แต่ละ logical call มี failover ได้ไม่เกิน **1**
+- ผู้ตรวจมีข้อเสนอแก้: เขียนใหม่หนึ่งครั้งแล้วตรวจด้วยโมเดลที่ไม่ได้เขียนคำตอบนั้น ปัดตกเฉพาะ `wrong_fact` / `invented_policy` ถ้าเพดาน call ไม่พอสำหรับรอบแก้ จะเผยแพร่ร่างแรกเมื่อไม่มีปัญหาร้ายแรง ไม่งั้นคืน `response_quality_rejected`
+- Review schema (`ReviewVerdict`) มี `coverage` หนึ่งรายการต่อคำถามที่ต้องตอบ และ `issues` ที่มีชนิด ข้อความที่อ้าง ปัญหา และวิธีแก้ ไม่มี JSON pointer หรือรายการ surface ที่ต้องครบแบบเดิม
+- จองผู้ตรวจเบื้องต้นตาม `initial_review_reserve_tokens` แล้วปรับตาม payload จริง ถ้าจองเผื่อได้ จะจองตรวจครั้งแรก/กู้/ตรวจครั้งสุดท้ายพร้อมกัน; ถ้าเผื่อไม่ได้ยังตรวจ draft แรกได้ ก่อนเริ่มกู้ต้องจองทั้งผู้เขียนและผู้ตรวจอิสระให้ครบใน transaction เดียว คืนเฉพาะ reservation ที่ยังไม่ส่ง HTTP และเก็บยอดที่ใช้จริงเสมอ
 - Quota ledger ใช้ OS lock และ atomic writes ร่วมกัน เก็บ `.state/llm_quota.json` ข้ามการ restart และตรวจสิทธิ์เขียนของทุก process
 - Quota / deadline เป็นการควบคุมงบการทำงาน ไม่ใช่ผลรับรองความเร็วหรือความแม่นยำ
 - Knowledge ทุกบทความอนุมัติแล้วและอ้างเงื่อนไขในแอป; ค่าปรับของแต่ละประกาศ (`damage_fee`, `late_return_fee`, `damage_terms`) อ่านจาก `item_tb` จริง เมื่อแก้เงื่อนไขในแอปต้องปรับ knowledge และ approval digest ตาม
@@ -410,11 +414,19 @@ Groq ใช้แผนที่บัญชีเลือกไว้; ผู�
 
 ## 🧪 ตรวจงาน & ข้อจำกัดของชุดทดสอบ
 
-เตรียม [tests/](tests/) แยกตามส่วนของ `app/` แล้ว แต่ **ยังไม่มี test cases** ดูแนวทางเพิ่มไฟล์และคำสั่งรัน pytest ใน [tests/README.md](tests/README.md) โดยใช้ fake adapters และ temporary files สำหรับการทดสอบ offline
+ชุดทดสอบ offline อยู่ใน [tests/](tests/) ใช้ fake LLM / search / repository ทั้งหมด ไม่เรียก Groq หรือ Tavily:
 
-ชื่อไฟล์ทดสอบที่อ้างถึงในส่วนอื่นของเอกสารยังไม่มีใน checkout นี้ จึงยังใช้คำสั่งเหล่านั้นไม่ได้ การสร้างโครงสร้างโฟลเดอร์ไม่ใช่ผลยืนยันว่าพฤติกรรมของ service ผ่านการทดสอบแล้ว
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
 
-ชุดประเมินและ reports เช่น `evaluation/CURRENT.md`, Step reports และ acceptance scripts ไม่มีใน checkout นี้เช่นกัน การทดสอบ offline ในอนาคตยังต้องแยกจากการประเมินกับ models จริงที่ใช้ quota
+| โฟลเดอร์ | ครอบคลุม |
+| --- | --- |
+| `tests/application/harness/` | ลำดับขั้น กติกาเผยแพร่ การ์ด exact/alternative ค้นเว็บ คลังล่ม/เปลี่ยนระหว่างเขียน งบ schema ต่อ turn และการตรวจข้อความ |
+| `tests/domain/`, `tests/infrastructure/` | เรตสินค้า Supabase, Tavily, cascade, runtime schema, เอกสาร persona/skill และเครื่องมือ knowledge |
+| `tests/evaluation/` | รูปแบบเคสและด่านกันค่าใช้จ่ายของตัวรันประเมิน |
+
+ชุด offline ยืนยัน contract และกติกาของ harness เท่านั้น คุณภาพคำตอบจริงต้องวัดด้วย `evaluation/run_eval.py` ซึ่งเรียก Groq/Tavily และเสียเงิน (ไม่ใส่ `--confirm` จะพิมพ์ค่าประมาณแล้วจบ)
 
 ### หลักฐานของคำขอและการกู้คำตอบ
 
@@ -445,7 +457,7 @@ ai_service/
 ├── app/
 │   ├── core/                 # Settings, DI, logging, exceptions
 │   ├── domain/               # Entities และ interfaces
-│   ├── application/          # DTOs, prompts, services, use cases
+│   ├── application/          # DTOs, harness (understand/answer/review), services, use cases
 │   ├── infrastructure/
 │   │   ├── cache/            # Catalog cache
 │   │   ├── knowledge/        # Approved knowledge reader
@@ -455,8 +467,8 @@ ai_service/
 │   │   └── supabase/         # PostgREST catalog adapter
 │   └── interface/api/        # FastAPI endpoints / router
 ├── config/                   # Runtime JSON และ schemas
-├── knowledge/                # Knowledge / interpretation policy JSON
-├── tests/                    # โครงสร้างทดสอบตามส่วนของ app; ยังไม่มี test cases
+├── knowledge/                # Persona, skills, knowledge และ interpretation policy JSON
+├── tests/                    # ชุดทดสอบ offline แยกตามส่วนของ app
 ├── .state/                   # Local quota / locks — ignored by Git
 ├── .env                      # Secrets / configuration — สร้างเอง
 ├── main.py
