@@ -235,3 +235,19 @@ def test_reply_with_template_placeholder_is_dropped():
     from app.application.harness.checks import clean_reply
     assert clean_reply("ขอดูค่าปรับของ <ชื่ออุปกรณ์ที่สนใจ>") == ""
     assert clean_reply("ราคา < 500 ไหม") == "ราคา < 500 ไหม"
+
+
+def test_answer_rejects_more_alternatives_than_allowed():
+    # live 2026-12-01: คำถามปลายเปิดได้การ์ด 6 ใบ หลายชิ้นเป็นของที่ไม่ช่วยงาน (ไฟถ่ายรูปไว้ดูบอล)
+    from pydantic import ValidationError
+    from app.domain.entities.turn import AnswerDraft, ItemPick
+    schema = AnswerStep(None, None, 0.1, 6, max_alternatives=2).schema(
+        ("a", "b", "c"), frozenset({"a", "b", "c"}), (), ())
+
+    def picks(*matches):
+        return AnswerDraft(answer="มี a b c", items=[ItemPick(item_id=i, match=m, reason="r")
+                                                     for i, m in zip("abc", matches)],
+                           knowledge_ids=[], search_ids=[], suggested_replies=[])
+    with pytest.raises(ValidationError):
+        _validate(schema, picks("alternative", "alternative", "alternative"))
+    assert _validate(schema, picks("exact", "alternative", "alternative"))

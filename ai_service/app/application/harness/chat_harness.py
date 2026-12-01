@@ -75,13 +75,13 @@ def _unnamed_cards_issue(names: list[str]) -> ReviewIssue:
 class ChatHarness:
     def __init__(self, llm, items, knowledge, search, docs, context_limits: ContextLimits, *, presentation: dict,
                  max_items: int, temperature: float, catalog_limit: int, search_results: int,
-                 execution_guard=None, claim_check: bool = True):
+                 execution_guard=None, claim_check: bool = True, max_alternatives: int = 2):
         self._items, self._knowledge, self._search = items, knowledge, search
         self._limits, self._presentation = context_limits, presentation
         self._max_items, self._catalog_limit, self._search_results = max_items, catalog_limit, search_results
         self._guard = execution_guard
         self._understand = UnderstandStep(llm, docs, temperature)
-        self._answer = AnswerStep(llm, docs, temperature, max_items)
+        self._answer = AnswerStep(llm, docs, temperature, max_items, max_alternatives)
         self._review = ReviewStep(llm, docs, temperature)
         self._claims = ClaimCheckStep(llm, docs, temperature)
         self._claim_check = claim_check

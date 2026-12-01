@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     GUIDANCE_TITLE_MAX_CHARACTERS: int = Field(default=80, ge=1)
     GUIDANCE_OPTION_MAX_CHARACTERS: int = Field(default=80, ge=1)
     GUIDANCE_MAX_ITEMS: int = Field(default=3, ge=1)
+    # จำนวนของทางเลือก (match=alternative) สูงสุดต่อคำตอบ แยกจากจำนวนการ์ดรวม
+    GUIDANCE_MAX_ALTERNATIVES: int = Field(default=2, ge=0)
     GUIDANCE_GENERATION_ATTEMPTS: int = Field(default=2, ge=1)
     GUIDANCE_TEMPERATURE: float = Field(default=0.1, ge=0, le=2)
     STRUCTURED_MAX_OUTPUT_TOKENS: int = Field(default=3000, ge=1)

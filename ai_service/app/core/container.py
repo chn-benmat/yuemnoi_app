@@ -46,7 +46,8 @@ class Container:
         return ChatHarness(
             self.llm_service, self.item_repository, self.knowledge_repository, self.search_service,
             self.skill_documents, self._context_limits, presentation=self._presentation,
-            max_items=settings.GUIDANCE_MAX_ITEMS, temperature=settings.GUIDANCE_TEMPERATURE,
+            max_items=settings.GUIDANCE_MAX_ITEMS, max_alternatives=settings.GUIDANCE_MAX_ALTERNATIVES,
+            temperature=settings.GUIDANCE_TEMPERATURE,
             catalog_limit=runtime.retrieve.max_candidates, search_results=runtime.search.max_results,
             execution_guard=self.execution_guard)
 
