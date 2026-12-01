@@ -300,7 +300,7 @@ async def test_total_budget_for_a_length_is_compared_with_computed_totals():
 
 
 async def test_budget_without_period_is_compared_per_period_instead_of_guessed():
-    llm = FakeLLM([understanding(budget=budget(300)), draft(), verdict()])
+    llm = FakeLLM([understanding(budget=budget(300)), draft(), verdict(), draft(), verdict()])
     await make_harness(llm, _shop_with_two_rates()).execute(make_request("มีงบ 300 เช่าอะไรได้บ้าง"))
     payload = _payload(llm, 1)
     assert payload["budget"]["basis"] == "period_unknown"
@@ -317,7 +317,7 @@ async def test_budget_period_without_rates_in_view_is_not_treated_as_unstated():
     many = [make_item(f"c{i}", rates={"daily": 300}) for i in range(3)] + \
            [make_item(f"s{i}", category="เครื่องเสียงและอุปกรณ์จัดงาน", rates={"hourly": 100}) for i in range(3)]
     llm = FakeLLM([understanding(budget=budget(300, "daily"), categories=("เครื่องเสียงและอุปกรณ์จัดงาน",)),
-                   draft(), verdict()])
+                   draft(), verdict(), draft(), verdict()])
     await make_harness(llm, MemoryItems(many), catalog_limit=4).execute(make_request("งบ 300 ต่อวัน มีลำโพงไหม"))
     payload = _payload(llm, 1)
     assert payload["budget"]["basis"] == "unit_not_in_catalog"
@@ -326,7 +326,7 @@ async def test_budget_period_without_rates_in_view_is_not_treated_as_unstated():
 
 
 async def test_budget_per_unit_reports_how_far_over_each_listing_is():
-    llm = FakeLLM([understanding(budget=budget(400, "daily")), draft(), verdict()])
+    llm = FakeLLM([understanding(budget=budget(400, "daily")), draft(), verdict(), draft(), verdict()])
     await make_harness(llm, _shop_with_two_rates()).execute(make_request("ไม่เกินวันละ 400"))
     records = {item["id"]: item for item in _payload(llm, 1)["catalog"]["items"]}
     assert records["light"]["within_budget"] is False and records["light"]["over_budget_by"] == "100 บาทต่อวัน"
@@ -495,7 +495,7 @@ async def test_large_catalog_keeps_listings_referenced_last_turn_or_named_now():
 
 
 async def test_reviewer_sees_the_same_budget_and_length_as_the_writer():
-    llm = FakeLLM([understanding(budget=budget(300)), draft(), verdict()])
+    llm = FakeLLM([understanding(budget=budget(300)), draft(), verdict(), draft(), verdict()])
     await make_harness(llm).execute(make_request("งบ 300 มีอะไรบ้าง"))
     assert _payload(llm, 2)["budget"] == _payload(llm, 1)["budget"]
     assert _payload(llm, 2)["budget"]["basis"] == "period_unknown"
@@ -523,3 +523,15 @@ def test_short_generic_names_are_not_pinned_by_substring():
     many = [make_item("lamp", name="ไฟ", category="อื่น ๆ")] + [make_item(f"t{i}") for i in range(4)]
     view = catalog_view(many, understanding(categories=("กล้องและอุปกรณ์ถ่ายภาพ",)), 3, message="มีไฟฉายไหม")
     assert "lamp" not in [item.id for item in view]
+
+
+async def test_price_question_without_price_goes_to_repair():
+    # live 2026-12-01 (odd-10): ผู้ตรวจนับว่าตอบแล้วทั้งที่ไม่มีราคา โค้ดจึงส่งเข้ารอบแก้เอง
+    llm = FakeLLM([understanding(asks_price=True), draft(picks=[("phone", "alternative")]), verdict(),
+                   draft("ไม่มีกล้อง มี **Samsung Galaxy S26** 500 บาทต่อวัน", picks=[("phone", "alternative")]),
+                   verdict()])
+    response = await make_harness(llm).execute(make_request("มีกล้องมั้ย ราคาเท่าไหร่"))
+    assert _stages(llm) == ["planning", "evidence", "review", "repair", "review"]
+    issues = _payload(llm, 3)["review_feedback"]["issues"]
+    assert issues[0]["kind"] == "unanswered_question" and "Samsung Galaxy S26" in issues[0]["problem"]
+    assert response.response.endswith("500 บาทต่อวัน")

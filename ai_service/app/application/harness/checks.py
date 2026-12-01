@@ -24,6 +24,7 @@ _CITATION_BARE = re.compile(r"\s*(?<![A-Za-z])web:\d+")
 
 # จำนวนเงินที่ตามด้วยบาทหรือนำหน้าด้วย ฿ เช่น "1,200 บาท" "฿300"
 _AMOUNT = re.compile(r"฿\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*บาท")
+AMOUNT_PATTERN = _AMOUNT
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 # ยอดรวมตามจำนวนชั่วโมง/วันที่ผู้ใช้อาจถาม (เรต x n) ถือว่าตรวจได้จากเรตจริง
 _MAX_MULTIPLIER = 90
@@ -139,6 +140,29 @@ def mentions(text: str, name: str, others=()) -> bool:
     name = _fold(name)
     other_names = [other for other in (_fold(entry) for entry in others) if other and other != name]
     return _mention_at(_fold(text), name, other_names) is not None
+
+
+def mention_spans(text: str, names: list[str]) -> dict[str, str]:
+    """ข้อความ (ผ่าน fold_text) ตั้งแต่จุดที่เอ่ยชื่อสินค้าแต่ละชิ้นจนถึงชื่อชิ้นถัดไป ไม่ตัดตามบรรทัด
+
+    ใช้เมื่อข้อมูลของชิ้นหนึ่งอยู่คนละบรรทัดกับชื่อ เช่น bullet ชื่อแล้วบรรทัดถัดไปเป็นราคา
+    ชิ้นที่ข้อความไม่เอ่ยถึงไม่อยู่ในผลลัพธ์
+    """
+    folded = _fold(text)
+    names = list(dict.fromkeys(names))
+    folded_names = {name: _fold(name) for name in names}
+    starts = {}
+    for name, folded_name in folded_names.items():
+        others = [other for other in folded_names.values() if other != folded_name]
+        position = _mention_at(folded, folded_name, others)
+        if position is not None:
+            starts[name] = position
+    ordered = sorted(set(starts.values()))
+    spans = {}
+    for name, position in starts.items():
+        later = [start for start in ordered if start > position]
+        spans[name] = folded[position:later[0] if later else len(folded)]
+    return spans
 
 
 def fold_text(text: str) -> str:

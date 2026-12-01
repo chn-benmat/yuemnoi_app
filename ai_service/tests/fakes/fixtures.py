@@ -51,10 +51,11 @@ def article(article_id: str = "policy.fees", content: str = "ค่าบริ�
 
 
 def understanding(*, tasks=("catalog",), questions=("มีกล้องให้เช่าไหม",), wanted="กล้องสำหรับถ่าย vlog",
-                  categories=(), budget=None, search_query=None, rental_length=None) -> TurnUnderstanding:
+                  categories=(), budget=None, search_query=None, rental_length=None,
+                  asks_price=False) -> TurnUnderstanding:
     return TurnUnderstanding(restated_need="อยากเช่ากล้องไปถ่าย vlog", questions=list(questions), tasks=list(tasks),
                              wanted=wanted, budget=budget, rental_length=rental_length, categories=list(categories),
-                             search_query=search_query)
+                             search_query=search_query, asks_price=asks_price)
 
 
 def length(amount: float, unit: str) -> RentalLength:

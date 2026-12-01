@@ -13,6 +13,7 @@ from app.application.dtos.chat_dto import ChatRequestDTO, ChatResponseDTO
 from app.application.harness.assembly import assemble, ordered_picks, select_flow
 from app.application.harness.checks import (clean_reply, clean_user_text, listing_claims, mentions,
                                             unverified_amounts)
+from app.application.harness.coverage_checks import automatic_issues
 from app.application.harness.evidence import (TurnEvidence, approved_articles, budget_units, catalog_view,
                                               conversation_view, presentation_for)
 from app.application.harness.steps import AnswerStep, ReviewStep, StepResult, UnderstandStep
@@ -282,6 +283,10 @@ class ChatHarness:
         if missing:
             verdict = verdict.model_copy(update={"coverage": [
                 *verdict.coverage, *(QuestionCoverage(question=question, answered=False) for question in missing)]})
+        automatic = automatic_issues(understanding, written.output, evidence)
+        if automatic:
+            # ปัญหาที่โค้ดตัดสินได้แน่นอน (ราคาที่ถูกถาม ช่วงเวลางบ ทางเลือก) ไม่พึ่งว่าผู้ตรวจจะเห็นหรือไม่
+            verdict = verdict.model_copy(update={"issues": [*verdict.issues, *automatic]})
         if dropped:
             # การ์ดที่ผู้เขียนเลือกแต่ไม่เอ่ยชื่อถูกตัดไปแล้ว ผู้ตรวจไม่เห็น จึงต้องแจ้งรอบแก้เองแทนการตัดเงียบ ๆ
             # (live 2026-12-01: "เริ่มทำ YouTube ต้องเช่าอะไร" ได้คำตอบที่ไม่มีสินค้าหรือการ์ดเลย)

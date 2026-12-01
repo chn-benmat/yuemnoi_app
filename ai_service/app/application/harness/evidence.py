@@ -128,6 +128,19 @@ class TurnEvidence:
                                              and rate <= self.budget.maximum]
                 for unit in units}
 
+    def any_within_budget(self) -> bool:
+        """มีของที่ว่างและอยู่ในงบตามเกณฑ์ของ budget_basis หรือไม่ (หน่วยที่ไม่มีเรตนับว่าไม่มี เพราะไม่แปลงหน่วย)"""
+        basis = self.budget_basis()
+        available = [item for item in self.items if item.is_available]
+        if basis == "per_unit":
+            return any(item.fits_budget(self.filter_units, self.budget.maximum) for item in available)
+        if basis == "total_for_requested_length":
+            return any((rate := item.rates.get(self.length.unit)) is not None
+                       and rate * self.length.amount <= self.budget.maximum for item in available)
+        if basis == "period_unknown":
+            return any(rate <= self.budget.maximum for item in available for rate in item.rates.values())
+        return False
+
     def _price_fields(self, item: Item) -> dict:
         """ยอดรวมและผลเทียบงบคำนวณจากเรตจริงทั้งหมด ผู้เขียนจึงไม่ต้องคำนวณหรือเดาช่วงเวลาของงบเอง"""
         fields: dict = {}

@@ -52,6 +52,8 @@ class TurnUnderstanding(BaseModel):
     categories: List[str] = described(
         "Catalog categories whose items could serve the need, including categories with workable substitutes; "
         "empty when no item is wanted.")
+    asks_price: bool = described(
+        "True when the user asks what something costs (price, rate or total) for the item or kind they want.")
     search_query: Optional[str] = described(
         "A short web search query when web_research is a task, otherwise null.")
 
