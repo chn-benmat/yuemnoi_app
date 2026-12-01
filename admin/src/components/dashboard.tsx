@@ -40,7 +40,12 @@ import { groupSeries, type Group } from "@/lib/reports";
 import Overview from "./overview";
 import Identity from "./identity";
 import { ComplaintDialog, complaintOutcomes } from "./complaint-dialog";
-import { ItemDialog, imageUrls, itemStatus, type ItemAction } from "./item-dialog";
+import {
+  ItemDialog,
+  imageUrls,
+  itemStatus,
+  type ItemAction,
+} from "./item-dialog";
 import {
   DataTable,
   Badge,
@@ -86,7 +91,12 @@ function ImagePreview({ value, label }: { value: unknown; label: string }) {
             src={url}
             alt={`${label} ${index + 1}`}
             loading="lazy"
-            style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 8 }}
+            style={{
+              width: 48,
+              height: 48,
+              objectFit: "cover",
+              borderRadius: 8,
+            }}
             onError={(event) => {
               event.currentTarget.style.visibility = "hidden";
             }}
@@ -132,7 +142,9 @@ const columns: Record<string, Column[]> = {
     {
       key: "item_image_url",
       label: "รูปภาพ",
-      render: (r) => <ImagePreview value={r.item_image_url} label="รูปสินค้า" />,
+      render: (r) => (
+        <ImagePreview value={r.item_image_url} label="รูปสินค้า" />
+      ),
     },
     {
       key: "hourly_rate",
@@ -147,9 +159,7 @@ const columns: Record<string, Column[]> = {
     {
       key: "status",
       label: "สถานะ",
-      render: (r) => (
-        <Badge value={itemStatus(r)} />
-      ),
+      render: (r) => <Badge value={itemStatus(r)} />,
     },
     dateColumn,
   ],
@@ -158,7 +168,9 @@ const columns: Record<string, Column[]> = {
     {
       key: "item_image_url",
       label: "รูปสินค้า",
-      render: (r) => <ImagePreview value={r.item_image_url} label="รูปสินค้าเช่า" />,
+      render: (r) => (
+        <ImagePreview value={r.item_image_url} label="รูปสินค้าเช่า" />
+      ),
     },
     { key: "item_name", label: "สินค้า" },
     { key: "display_name", label: "ผู้เช่า" },
@@ -310,37 +322,36 @@ export default function Dashboard({
   function download() {
     const data = result.data;
     if (!data) return;
-    const exportRows =
-      isOverview
-        ? [
-            {
-              report: "summary",
-              from: query.get("from"),
-              to: query.get("to"),
-              users: data.users,
-              items: data.items,
-              bookings: data.bookings,
-              booking_value: data.booking_value,
-              payment_revenue: "ยังไม่มีข้อมูลรับชำระเงินจริง",
-            },
-            ...(data.series ?? []).map((r) => ({
-              report: "daily_bookings",
-              ...r,
-            })),
-            ...(data.registrations ?? []).map((r) => ({
-              report: "registrations",
-              ...r,
-            })),
-            ...(data.categories ?? []).map((r) => ({
-              report: "categories",
-              ...r,
-            })),
-            ...(data.statuses ?? []).map((r) => ({
-              report: "booking_statuses",
-              ...r,
-            })),
-          ]
-        : rows;
+    const exportRows = isOverview
+      ? [
+          {
+            report: "summary",
+            from: query.get("from"),
+            to: query.get("to"),
+            users: data.users,
+            items: data.items,
+            bookings: data.bookings,
+            booking_value: data.booking_value,
+            payment_revenue: "ยังไม่มีข้อมูลรับชำระเงินจริง",
+          },
+          ...(data.series ?? []).map((r) => ({
+            report: "daily_bookings",
+            ...r,
+          })),
+          ...(data.registrations ?? []).map((r) => ({
+            report: "registrations",
+            ...r,
+          })),
+          ...(data.categories ?? []).map((r) => ({
+            report: "categories",
+            ...r,
+          })),
+          ...(data.statuses ?? []).map((r) => ({
+            report: "booking_statuses",
+            ...r,
+          })),
+        ]
+      : rows;
     const url = URL.createObjectURL(
       new Blob([toCSV(exportRows)], { type: "text/csv;charset=utf-8" }),
     );
@@ -380,7 +391,9 @@ export default function Dashboard({
       setMessage("อนุมัติและโพสต์ประกาศเรียบร้อยแล้ว");
       result.reload();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "อนุมัติประกาศไม่สำเร็จ");
+      setMessage(
+        error instanceof Error ? error.message : "อนุมัติประกาศไม่สำเร็จ",
+      );
     } finally {
       setApprovingItemId(null);
     }
@@ -432,11 +445,7 @@ export default function Dashboard({
         </>
       );
     if (section === "items")
-      return (
-        <button onClick={() => setItem(r)}>
-          จัดการ
-        </button>
-      );
+      return <button onClick={() => setItem(r)}>จัดการ</button>;
     if (section === "reviews")
       return (
         <button
@@ -786,7 +795,12 @@ export default function Dashboard({
                             "awaiting_return",
                           ]
                         : section === "items"
-                          ? ["pending_review", "available", "rejected", "hidden"]
+                          ? [
+                              "pending_review",
+                              "available",
+                              "rejected",
+                              "hidden",
+                            ]
                           : []
                 }
               />
@@ -819,7 +833,7 @@ export default function Dashboard({
               <hr />
               <h3>นโยบายหลักฐาน</h3>
               <p className="muted">
-                คำขอค้างหมดอายุใน 7 วัน รูปคู่บัตรและหลักฐานอื่นหมดอายุ 7 วันหลังผลพิจารณา
+                คำขอค้างหมดอายุใน 7 วัน
                 รูปหน้าบัตรล่าสุดที่อนุมัติภายใต้เงื่อนไขการเก็บรักษาฉบับใหม่
                 เก็บกับบัญชีจนกว่าจะมีรูปที่อนุมัติมาแทนหรือมีการลบบัญชี
               </p>
