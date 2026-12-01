@@ -47,7 +47,10 @@ def test_answer_rejects_gendered_pronoun_and_foreign_script(text):
 
 @pytest.mark.parametrize("text, cleaned", [
     ("มีให้เช่าครับ", "มีให้เช่า"), ("ได้ค่ะ ราคา 500 บาทนะคะ", "ได้ ราคา 500 บาทนะ"),
-    ("สนใจไหมคะ? ดูเพิ่มได้ (web:0)", "สนใจไหม? ดูเพิ่มได้"), ("คะแนนรีวิวดีมาก", "คะแนนรีวิวดีมาก")])
+    ("สนใจไหมคะ? ดูเพิ่มได้ (web:0)", "สนใจไหม? ดูเพิ่มได้"), ("คะแนนรีวิวดีมาก", "คะแนนรีวิวดีมาก"),
+    # "บังคับ" ลงท้ายด้วย "คับ" แต่เป็นคำปกติ การตัดทำให้ "ไม่บังคับ" กลายเป็น "ไม่บัง"
+    ("ช่องนี้ไม่บังคับกรอก แต่แนะนำ", "ช่องนี้ไม่บังคับกรอก แต่แนะนำ"), ("ช่องนี้ไม่บังคับ", "ช่องนี้ไม่บังคับ"), ("ตามข้อบังคับ, ค่าปรับ", "ตามข้อบังคับ, ค่าปรับ"),
+    ("ได้เลยคับ", "ได้เลย")])
 def test_gendered_particles_and_web_codes_are_cleaned_instead_of_rejected(text, cleaned):
     assert clean_user_text(text) == cleaned
 
@@ -225,3 +228,11 @@ def test_understand_schema_binds_rental_length_unit_and_forces_null_without_unit
 
 def test_check_user_text_accepts_neutral_thai():
     check_user_text(["ได้เลย มีให้เช่า", "ราคาต่อวันเท่าไร"])
+
+
+def test_reply_with_template_placeholder_is_dropped():
+    # live 2026-12-01 (policy-04): "<ชื่ออุปกรณ์ที่สนใจ>" จากตัวอย่างใน skill หลุดเป็นปุ่มตอบต่อ
+    from app.application.harness.checks import clean_reply
+    assert clean_reply("ขอดูค่าปรับของ <ชื่ออุปกรณ์ที่สนใจ>") == ""
+    assert clean_reply("ราคา < 500 ไหม") == "ราคา < 500 ไหม"
+

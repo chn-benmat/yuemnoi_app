@@ -5,6 +5,7 @@ import pytest
 
 from app.core.exceptions import AllLLMProvidersExhaustedException
 from app.domain.entities.search_source import SearchOutcome, SearchSource
+from app.domain.entities.turn import QuestionCoverage, ReviewVerdict
 from app.domain.exceptions import GuidanceGenerationError
 from tests.fakes.fake_llm import FakeLLM
 from tests.fakes.fake_search import FakeSearch
@@ -36,7 +37,9 @@ async def test_clean_review_publishes_first_draft_with_full_client_contract():
 
 
 async def test_writer_sees_whole_shop_across_categories_and_every_question():
-    llm = FakeLLM([understanding(questions=("มีกล้องไหม", "ราคาเท่าไร")), draft(), verdict()])
+    covered = ReviewVerdict(coverage=[QuestionCoverage(question=q, answered=True) for q in ("มีกล้องไหม", "ราคาเท่าไร")],
+                            issues=[])
+    llm = FakeLLM([understanding(questions=("มีกล้องไหม", "ราคาเท่าไร")), draft(), covered])
     await make_harness(llm).execute(make_request())
     payload = _payload(llm, 1)
     # คลังเล็กส่งทั้งร้าน ผู้เขียนจึงเสนอมือถือ (คนละหมวด) แทนกล้องที่ไม่มีได้
@@ -201,6 +204,48 @@ async def test_catalog_outage_fails_catalog_turns_but_not_app_questions():
     assert error.value.code == "catalog_unavailable"
 
 
+async def test_catalog_outage_is_not_shown_as_an_empty_shop():
+    # code review 2026-12-01: คลังอ่านไม่ได้แต่ผู้เขียนเห็น is_whole_shop=true กับรายการว่าง จึงอาจตอบว่าร้านไม่มีของ
+    llm = FakeLLM([understanding(tasks=("app_help",), wanted=None), draft("คืนช้ามีค่าปรับตามประกาศ"), verdict()])
+    await make_harness(llm, MemoryItems([], fail=True)).execute(make_request("คืนช้าโดนปรับไหม"))
+    assert _payload(llm, 1)["catalog"] == {"is_whole_shop": False, "unavailable": True, "items": []}
+    assert _payload(llm, 2)["evidence"]["catalog_unavailable"] is True
+    # คลังอ่านได้ตามปกติ ธงนี้ต้องเป็น false
+    llm = FakeLLM([understanding(), draft(), verdict()])
+    await make_harness(llm).execute(make_request())
+    assert _payload(llm, 1)["catalog"]["unavailable"] is False
+
+
+async def test_questions_the_reviewer_leaves_out_count_as_unanswered():
+    # code review 2026-12-01: ผู้ตรวจคืน coverage สั้นกว่าจำนวนคำถาม ร่างที่ตอบไม่ครบเคยถูกเผยแพร่โดยไม่เข้ารอบแก้
+    questions = ("มีลำโพงไหม", "จ่ายเงินยังไง", "คืนช้าโดนปรับเท่าไหร่")
+
+    def covering(*answered: str) -> ReviewVerdict:
+        return ReviewVerdict(coverage=[QuestionCoverage(question=q, answered=True) for q in answered], issues=[])
+
+    # ผู้ตรวจข้ามข้อกลาง: ต้องแจ้งรอบแก้ว่าข้อ 2 ยังไม่ได้ตอบ ไม่ใช่ข้อท้าย (code review รอบ 2)
+    llm = FakeLLM([understanding(questions=questions), draft("ร่างแรก"), covering(questions[0], questions[2]),
+                   draft("ร่างที่ตอบครบ"), covering(*questions)])
+    response = await make_harness(llm).execute(make_request())
+    assert _stages(llm) == ["planning", "evidence", "review", "repair", "review"]
+    assert _payload(llm, 3)["review_feedback"]["unanswered_questions"] == ["จ่ายเงินยังไง"]
+    assert response.response == "ร่างที่ตอบครบ"
+    # รอบแก้ตอบได้น้อยกว่าร่างแรก ต้องเผยแพร่ร่างแรก
+    llm = FakeLLM([understanding(questions=questions), draft("ร่างแรก"), covering(questions[0], questions[2]),
+                   draft("ร่างที่แย่ลง"), covering(questions[0])])
+    assert (await make_harness(llm).execute(make_request())).response == "ร่างแรก"
+
+
+def test_review_schema_binds_coverage_to_the_turn_questions():
+    from pydantic import ValidationError
+    from app.application.harness.steps import ReviewStep
+    schema = ReviewStep.schema(("มีลำโพงไหม", "จ่ายเงินยังไง"))
+    with pytest.raises(ValidationError):
+        schema.model_validate({"coverage": [{"question": "คำถามที่แต่งขึ้น", "answered": True}], "issues": []})
+    assert schema.model_validate({"coverage": [], "issues": []}).needs_repair is False
+    assert ReviewStep.schema(()) is ReviewVerdict
+
+
 async def test_card_item_changed_while_writing_is_not_published():
     changed = [make_item("phone", category="โทรศัพท์และอุปกรณ์สื่อสาร", rates={"daily": 900}, name="Samsung Galaxy S26")]
     # อ่านครั้งที่ 3 คือการตรวจความสดหลัง review (1 = cache, 2 = refresh ระหว่างเข้าใจคำถาม)
@@ -255,7 +300,7 @@ async def test_total_budget_for_a_length_is_compared_with_computed_totals():
 
 
 async def test_budget_without_period_is_compared_per_period_instead_of_guessed():
-    llm = FakeLLM([understanding(budget=budget(300)), draft(), verdict()])
+    llm = FakeLLM([understanding(budget=budget(300)), draft(), verdict(), draft(), verdict()])
     await make_harness(llm, _shop_with_two_rates()).execute(make_request("มีงบ 300 เช่าอะไรได้บ้าง"))
     payload = _payload(llm, 1)
     assert payload["budget"]["basis"] == "period_unknown"
@@ -272,7 +317,7 @@ async def test_budget_period_without_rates_in_view_is_not_treated_as_unstated():
     many = [make_item(f"c{i}", rates={"daily": 300}) for i in range(3)] + \
            [make_item(f"s{i}", category="เครื่องเสียงและอุปกรณ์จัดงาน", rates={"hourly": 100}) for i in range(3)]
     llm = FakeLLM([understanding(budget=budget(300, "daily"), categories=("เครื่องเสียงและอุปกรณ์จัดงาน",)),
-                   draft(), verdict()])
+                   draft(), verdict(), draft(), verdict()])
     await make_harness(llm, MemoryItems(many), catalog_limit=4).execute(make_request("งบ 300 ต่อวัน มีลำโพงไหม"))
     payload = _payload(llm, 1)
     assert payload["budget"]["basis"] == "unit_not_in_catalog"
@@ -281,7 +326,7 @@ async def test_budget_period_without_rates_in_view_is_not_treated_as_unstated():
 
 
 async def test_budget_per_unit_reports_how_far_over_each_listing_is():
-    llm = FakeLLM([understanding(budget=budget(400, "daily")), draft(), verdict()])
+    llm = FakeLLM([understanding(budget=budget(400, "daily")), draft(), verdict(), draft(), verdict()])
     await make_harness(llm, _shop_with_two_rates()).execute(make_request("ไม่เกินวันละ 400"))
     records = {item["id"]: item for item in _payload(llm, 1)["catalog"]["items"]}
     assert records["light"]["within_budget"] is False and records["light"]["over_budget_by"] == "100 บาทต่อวัน"
@@ -434,3 +479,152 @@ async def test_context_from_previous_turn_reaches_both_steps():
         assert conversation["previous_turn"]["referenced_item_ids"] == ["phone"]
         assert [m["content"] for m in conversation["messages"]] == ["มีกล้องไหม", "มี Samsung"]
     assert response.context.session_id == "s1"
+
+
+async def test_large_catalog_keeps_listings_referenced_last_turn_or_named_now():
+    # code review 2026-12-01: คลังใหญ่เกินเพดานตัดชิ้นที่ผู้ใช้อ้างถึง ("อันที่แนะนำเมื่อกี้", ชื่อที่ไม่ว่าง) ทิ้งได้
+    from app.domain.entities.chat_result import SessionContext
+    many = [make_item(f"t{i}", category="แคมป์ปิงและกิจกรรมกลางแจ้ง") for i in range(4)] + \
+           [make_item("cam", name="กล้อง Fujifilm X100", status="rented"), make_item("old")]
+    context = SessionContext(session_id="s1", user_goal="หาของแคมป์", referenced_item_ids=["old"])
+    llm = FakeLLM([understanding(categories=("แคมป์ปิงและกิจกรรมกลางแจ้ง",)), draft(), verdict()])
+    await make_harness(llm, MemoryItems(many), catalog_limit=3).execute(
+        make_request("กล้อง Fujifilm X100 ว่างหรือยัง แล้วอันเมื่อกี้ล่ะ", session_id="s1", context=context))
+    ids = [item["id"] for item in _payload(llm, 1)["catalog"]["items"]]
+    assert ids[:2] == ["cam", "old"] and len(ids) == 3
+
+
+async def test_reviewer_sees_the_same_budget_and_length_as_the_writer():
+    llm = FakeLLM([understanding(budget=budget(300)), draft(), verdict(), draft(), verdict()])
+    await make_harness(llm).execute(make_request("งบ 300 มีอะไรบ้าง"))
+    assert _payload(llm, 2)["budget"] == _payload(llm, 1)["budget"]
+    assert _payload(llm, 2)["budget"]["basis"] == "period_unknown"
+    assert _payload(llm, 2)["rental_length"] is None
+
+
+async def test_fresh_refresh_failure_falls_back_to_the_cached_catalog():
+    # cache อ่านได้แต่ refresh ล้ม: ตอบจากคลังจริงใน cache แทนการตอบ error ทั้ง turn
+    items = MemoryItems(shop())
+
+    async def refresh_down(*, refresh=False):
+        if refresh:
+            from app.core.exceptions import DatabaseException
+            raise DatabaseException("refresh")
+        return shop()
+    items.get_all_items = refresh_down
+    llm = FakeLLM([understanding(), draft(picks=[("phone", "alternative")]), verdict()])
+    response = await make_harness(llm, items).execute(make_request())
+    assert [item.id for item in response.items] == ["phone"]
+    assert _payload(llm, 1)["catalog"]["unavailable"] is False
+
+
+def test_short_generic_names_are_not_pinned_by_substring():
+    from app.application.harness.evidence import catalog_view
+    many = [make_item("lamp", name="ไฟ", category="อื่น ๆ")] + [make_item(f"t{i}") for i in range(4)]
+    view = catalog_view(many, understanding(categories=("กล้องและอุปกรณ์ถ่ายภาพ",)), 3, message="มีไฟฉายไหม")
+    assert "lamp" not in [item.id for item in view]
+
+
+async def test_price_question_without_price_goes_to_repair():
+    # live 2026-12-01 (odd-10): ผู้ตรวจนับว่าตอบแล้วทั้งที่ไม่มีราคา โค้ดจึงส่งเข้ารอบแก้เอง
+    llm = FakeLLM([understanding(asks_price=True), draft(picks=[("phone", "alternative")]), verdict(),
+                   draft("ไม่มีกล้อง มี **Samsung Galaxy S26** 500 บาทต่อวัน", picks=[("phone", "alternative")]),
+                   verdict()])
+    response = await make_harness(llm).execute(make_request("มีกล้องมั้ย ราคาเท่าไหร่"))
+    assert _stages(llm) == ["planning", "evidence", "review", "repair", "review"]
+    issues = _payload(llm, 3)["review_feedback"]["issues"]
+    assert issues[0]["kind"] == "unanswered_question" and "Samsung Galaxy S26" in issues[0]["problem"]
+    assert response.response.endswith("500 บาทต่อวัน")
+
+
+def _claims(*found) -> "ClaimFindings":
+    from app.domain.entities.turn import ClaimFindings, UnsupportedClaim
+    return ClaimFindings(unsupported=[UnsupportedClaim(listing=listing, quote=quote, problem="not stated")
+                                      for listing, quote in found])
+
+
+_OVERCLAIM = "ไม่มีกล้อง มี **OPPO Reno16 Pro** ประกาศระบุว่ากล้องใช้งานได้ปกติ"
+
+
+def _oppo_shop():
+    return MemoryItems([make_item("oppo", category="โทรศัพท์และอุปกรณ์สื่อสาร", name="OPPO Reno16 Pro",
+                                  description="โทรศัพท์ไม่มีตำหนิ ตัวเครื่องสะอาด")])
+
+
+async def test_claim_check_turns_unsupported_camera_claim_into_repair():
+    # live 2026-12-01 (mixed-01): อ้างว่าประกาศระบุกล้อง ทั้งที่ประกาศไม่พูดถึงกล้อง ผู้ตรวจหลักปล่อยผ่าน
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
+                   _claims(("OPPO Reno16 Pro", "ประกาศระบุว่ากล้องใช้งานได้ปกติ")),
+                   draft("ไม่มีกล้อง มี **OPPO Reno16 Pro** ซึ่งประกาศไม่ได้ระบุเรื่องกล้อง", picks=[("oppo", "alternative")]),
+                   verdict()])
+    response = await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    # ขั้นตรวจคำอ้างรันเฉพาะร่างแรก ทั้ง turn จึงใช้ 6 call ตามเพดานของ runtime
+    assert _stages(llm) == ["planning", "evidence", "review", "shortlist", "repair", "review"]
+    issue = _payload(llm, 4)["review_feedback"]["issues"][0]
+    assert issue["kind"] == "wrong_fact" and issue["quote"] == "ประกาศระบุว่ากล้องใช้งานได้ปกติ"
+    assert "ไม่ได้ระบุเรื่องกล้อง" in response.response
+    # ขั้นตรวจคำอ้างเห็นคู่ข้อความกับประกาศ และเป็นโมเดลคนละตัวกับผู้เขียน
+    assert json.loads(llm.calls[3]["prompt"])["listings"][0]["listing"] == "OPPO Reno16 Pro"
+    assert "instruction:claims" in llm.calls[3]["system_instruction"]
+
+
+async def test_claim_finding_with_quote_not_in_draft_is_ignored():
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
+                   _claims(("OPPO Reno16 Pro", "กล้องคมชัดระดับโปร"))])
+    response = await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    assert _stages(llm) == ["planning", "evidence", "review", "shortlist"] and response.response == _OVERCLAIM
+
+
+async def test_repair_that_keeps_a_flagged_claim_is_still_rejected():
+    # คำอ้างที่ขั้นตรวจเจอในร่างแรกยังถูกนับในร่างที่แก้ แม้ไม่ได้เรียกขั้นตรวจซ้ำ
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
+                   _claims(("OPPO Reno16 Pro", "ประกาศระบุว่ากล้องใช้งานได้ปกติ")),
+                   draft(_OVERCLAIM + " สภาพสะอาด", picks=[("oppo", "alternative")]), verdict()])
+    with pytest.raises(GuidanceGenerationError) as error:
+        await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    assert error.value.code == "response_quality_rejected"
+
+
+async def test_claim_check_is_skipped_without_listing_claims():
+    llm = FakeLLM([understanding(tasks=("app_help",), wanted=None), draft("จ่ายด้วยเงินสดหรือพร้อมเพย์"), verdict()])
+    await make_harness(llm, claim_check=True).execute(make_request("จ่ายเงินยังไง"))
+    assert _stages(llm) == ["planning", "evidence", "review"]
+
+
+async def test_claim_check_failure_does_not_fail_the_turn():
+    # final review ข้อ 2: ขั้นตรวจคำอ้างเป็นด่านเสริม ล้มเองแล้วทั้ง turn ต้องไม่ล้ม (ผู้ตรวจหลักยังเห็น listing_claims)
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
+                   AllLLMProvidersExhaustedException(code="all_providers_failed")])
+    response = await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    assert response.response == _OVERCLAIM
+
+
+async def test_repair_that_denies_the_claim_with_the_same_words_is_published():
+    # final review ข้อ 4: ร่างที่แก้ใช้คำเดิมในประโยคปฏิเสธ ต้องไม่ถูกนับว่ายังอ้างเกินประกาศ
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
+                   _claims(("OPPO Reno16 Pro", "กล้องใช้งานได้ปกติ")),
+                   draft("ไม่มีกล้อง มี **OPPO Reno16 Pro** แต่ประกาศไม่ได้ระบุว่ากล้องใช้งานได้ปกติหรือไม่",
+                         picks=[("oppo", "alternative")]), verdict()])
+    response = await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    assert "ไม่ได้ระบุ" in response.response
+
+
+async def test_claim_check_is_skipped_when_it_would_leave_no_repair_budget():
+    # final review ข้อ 7: flow general มี 5 call ถ้าตรวจคำอ้างจะเหลือไม่พอสำหรับรอบแก้
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict("unclear"),
+                   draft(_OVERCLAIM + " สภาพสะอาด", picks=[("oppo", "alternative")]), verdict()])
+    response = await make_harness(llm, _oppo_shop(), claim_check=True, guard=CallGuard(llm, maximum=5)).execute(
+        make_request())
+    assert _stages(llm) == ["planning", "evidence", "review", "repair", "review"]
+    assert response.response.endswith("สภาพสะอาด")
+
+
+async def test_extra_alternatives_are_trimmed_and_sent_to_repair_instead_of_rejected():
+    # final review ข้อ 8: การปฏิเสธร่างเคยเป็นต้นเหตุหลักของ structured_output_invalid
+    text = "ไม่มีกล้อง มี **Samsung Galaxy S26** **ไฟจัดแสงถ่ายรูป** และ **เต็นท์เดินป่า**"
+    picks = [("phone", "alternative"), ("light", "alternative"), ("tent", "alternative")]
+    llm = FakeLLM([understanding(), draft(text, picks=picks), verdict(), draft(text, picks=picks[:2]), verdict()])
+    response = await make_harness(llm, max_alternatives=2).execute(make_request())
+    feedback = _payload(llm, 3)["review_feedback"]["issues"]
+    assert any(issue["kind"] == "irrelevant_item" and "เต็นท์เดินป่า" in issue["problem"] for issue in feedback)
+    assert [item.id for item in response.items] == ["phone", "light"]

@@ -63,3 +63,27 @@ async def test_blocking_issue_is_repaired_within_the_reserved_recovery(tmp_path)
     repair_writer = next(model for stage, model, _ in groq.calls if stage == "repair")
     assert groq.calls[-1][1] != repair_writer
     assert response.response == "ราคาเช่า 500 บาทต่อวัน"
+
+
+async def test_claim_check_gets_its_own_reservation_in_the_real_cascade(tmp_path):
+    # final review ข้อ 1: ขั้นตรวจคำอ้างเคยแย่งช่องจองของผู้ตรวจจนทั้ง turn ได้ providers_exhausted
+    from app.domain.entities.turn import ClaimFindings, UnsupportedClaim
+    from tests.fakes.fixtures import MemoryItems, make_item
+    over = "ไม่มีกล้อง มี **OPPO Reno16 Pro** ประกาศระบุว่ากล้องใช้งานได้ปกติ"
+    shop = MemoryItems([make_item("oppo", category="โทรศัพท์และอุปกรณ์สื่อสาร", name="OPPO Reno16 Pro",
+                                  description="โทรศัพท์ไม่มีตำหนิ")])
+    finding = ClaimFindings(unsupported=[UnsupportedClaim(listing="OPPO Reno16 Pro",
+                                                          quote="ประกาศระบุว่ากล้องใช้งานได้ปกติ", problem="x")])
+    groq = ScriptedGroq({"planning": [understanding()], "evidence": [draft(over, picks=[("oppo", "alternative")])],
+                         "review": [verdict(), verdict()], "shortlist": [finding],
+                         "repair": [draft("ไม่มีกล้อง มี **OPPO Reno16 Pro** ซึ่งประกาศไม่ได้ระบุเรื่องกล้อง",
+                                          picks=[("oppo", "alternative")])]})
+    guard, cascade = _cascade(tmp_path, groq)
+    harness = make_harness(cascade, shop, guard=guard, claim_check=True)
+    async with guard.turn():
+        response = await harness.execute(make_request())
+    stages = [stage for stage, _, _ in groq.calls]
+    assert sorted(stages[2:4]) == ["review", "shortlist"] and stages[4:] == ["repair", "review"]
+    writer = groq.calls[1][1]
+    assert all(model != writer for stage, model, _ in groq.calls if stage in ("review", "shortlist"))
+    assert "ไม่ได้ระบุเรื่องกล้อง" in response.response

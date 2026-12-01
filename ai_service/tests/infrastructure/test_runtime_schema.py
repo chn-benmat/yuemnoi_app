@@ -38,7 +38,8 @@ def test_runtime_accepts_skill_pipeline_sections(runtime_dict):
     assert doc.search.cache_ttl_seconds == 21600
     assert doc.search.preferred_domains == ()
     assert doc.stages.planning.reasoning_effort == "medium"
-    assert doc.stages.shortlist.profiles[0] == "groq-fallback-1"
+    # shortlist รับขั้นตรวจคำอ้าง จึงเรียงโมเดลผู้ตรวจลำดับเดียวกับ review (final review 2026-12-01 ข้อ 1)
+    assert doc.stages.shortlist.profiles[0] == doc.stages.review.profiles[0]
     assert doc.stages.shortlist.reasoning_effort == "low"
     assert doc.general.logical_calls == 5 and doc.equipment.logical_calls == 6
 

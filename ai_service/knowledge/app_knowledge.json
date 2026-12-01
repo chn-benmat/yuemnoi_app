@@ -165,27 +165,27 @@
     {
       "id": "listing.create",
       "title": "การลงประกาศปล่อยเช่า",
-      "content": "เข้าสู่ระบบและผ่านการยืนยันตัวตนก่อนลงประกาศ แล้วกรอกชื่ออุปกรณ์ หมวดหมู่ คำอธิบาย ราคาต่อชั่วโมงหรือต่อวันอย่างน้อยหนึ่งแบบ และรูปภาพไม่เกิน 5 รูป ใส่ค่าปรับกรณีชำรุดและค่าปรับคืนเกินกำหนดได้ หรือเว้นว่างหากไม่มี ผู้ให้เช่าต้องมีสิทธิ์ให้เช่า ลงรูปและข้อมูลให้ตรงกับอุปกรณ์จริง ระบุสภาพ ตำหนิ อุปกรณ์ที่รวมมา และปรับสถานะประกาศให้ตรงกับความพร้อม",
+      "content": "เข้าสู่ระบบและผ่านการยืนยันตัวตนก่อนลงประกาศ แล้วกรอกชื่ออุปกรณ์ หมวดหมู่ คำอธิบาย ราคาต่อชั่วโมงหรือต่อวันอย่างน้อยหนึ่งแบบ และรูปภาพ 1-5 รูป ใส่ค่าปรับกรณีชำรุดและค่าปรับคืนเกินกำหนดได้ หรือเว้นว่างหากไม่มี ผู้ให้เช่าต้องมีสิทธิ์ให้เช่า ลงรูปและข้อมูลให้ตรงกับอุปกรณ์จริง ระบุสภาพ ตำหนิ อุปกรณ์ที่รวมมา และปรับสถานะประกาศให้ตรงกับความพร้อม",
       "sources": [
         {
           "title": "ฟอร์มประกาศ",
           "reference": "frontend/lib/features/rental_item/presentation/widgets/rental_item_editor.dart",
           "locator": "ข้อมูลอุปกรณ์; ราคาเช่า; ค่าปรับ",
-          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+          "revision": "4600ffc00a8f82ff130ce0353f2bdcfc2faddd82"
         },
         {
           "title": "เงื่อนไขข้อ 4 หน้าที่ผู้ให้เช่า",
           "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
           "locator": "_termsSections[3]",
-          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+          "revision": "4600ffc00a8f82ff130ce0353f2bdcfc2faddd82"
         }
       ],
-      "reviewed_at": "2026-11-30",
+      "reviewed_at": "2026-12-01",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T11:01:51+07:00",
-        "content_sha256": "b95bdd8714f723f4f8b83c6236c362b5b8c583d7f9eabe448958b80e4f874bcd"
+        "approved_at": "2026-12-01T18:57:09+07:00",
+        "content_sha256": "f3767614a2f756cca32f8be6af41bbc24fb2c13e8352e94ee46e4227ed5df88a"
       }
     },
     {
@@ -449,21 +449,33 @@
     {
       "id": "policy.deposit",
       "title": "เงินมัดจำ",
-      "content": "เงื่อนไขการให้บริการไม่ได้กำหนดอัตรามัดจำกลาง หากคู่เช่าตกลงเก็บมัดจำหรือค่าใช้จ่ายเพิ่มเติม ต้องระบุยอด เหตุที่เรียกเก็บ และเงื่อนไขการคืนให้ชัดเจนก่อนยืนยันรายการ",
+      "content": "ยืมหน่อยไม่มีระบบเงินมัดจำ ยอดที่ชำระคือค่าเช่าตามหน่วยการเช่าและช่วงเวลาที่เลือก ซึ่งผู้เช่าชำระให้ผู้ให้เช่าโดยตรงด้วยเงินสดหรือพร้อมเพย์ตอนนัดรับ ค่าปรับกรณีชำรุดหรือคืนล่าช้า (ถ้ามี) เป็นยอดที่ผู้ให้เช่ากำหนดไว้ในประกาศ ห้ามเรียกเก็บค่าใช้จ่ายที่ไม่ได้ตกลงกัน",
       "sources": [
         {
           "title": "เงื่อนไขข้อ 6",
           "reference": "frontend/lib/features/profile/presentation/pages/legal/terms_of_service_screen.dart",
           "locator": "_termsSections[5]",
-          "revision": "5b38c46a9e1996d8134d6a5c2681a03a8e5c3078"
+          "revision": "4600ffc00a8f82ff130ce0353f2bdcfc2faddd82"
+        },
+        {
+          "title": "สรุปคำขอเช่า",
+          "reference": "frontend/lib/features/booking/presentation/pages/booking_confirmation_page.dart",
+          "locator": "_buildRentalDraft",
+          "revision": "4600ffc00a8f82ff130ce0353f2bdcfc2faddd82"
+        },
+        {
+          "title": "วิธีชำระ",
+          "reference": "frontend/lib/features/booking/presentation/widgets/booking_payment_method_card.dart",
+          "locator": "cash; promptpay",
+          "revision": "4600ffc00a8f82ff130ce0353f2bdcfc2faddd82"
         }
       ],
-      "reviewed_at": "2026-11-30",
+      "reviewed_at": "2026-12-01",
       "status": "approved",
       "approval": {
         "approved_by": "user",
-        "approved_at": "2026-11-30T11:01:51+07:00",
-        "content_sha256": "69b365d6401bcd3a0ed95e7d1129ebc6e004552109e7bfea120ce99ec8e5281e"
+        "approved_at": "2026-12-01T18:57:09+07:00",
+        "content_sha256": "1d643aea79016204c9c698e9eb78915df3d50f52593c84a61df4c6fbd9ee334d"
       }
     },
     {

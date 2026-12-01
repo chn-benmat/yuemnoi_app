@@ -11,7 +11,8 @@ from typing import Iterable
 from pydantic_core import PydanticCustomError
 
 # คำลงท้ายที่ระบุเพศผู้พูด จับเฉพาะท้ายคำ เพื่อไม่ให้คำอย่าง "คะแนน" ถูกนับ ลบออกได้โดยไม่เปลี่ยนความหมาย
-_GENDERED_PARTICLE = re.compile(r"\s*(?:ครับ|คับ|ค่ะ|คะ)(?=$|[\s!?.,:;~)\]\"'…])")
+# "คับ" ต้องไม่ต่อจาก "บัง" เพราะ "บังคับ" เป็นคำปกติ (เคยถูกตัดจน "ตามข้อบังคับ" กลายเป็น "ตามข้อบัง")
+_GENDERED_PARTICLE = re.compile(r"\s*(?:ครับ|(?<!บัง)คับ|ค่ะ|คะ)(?=$|[\s!?.,:;~)\]\"'…])")
 # สรรพนามระบุเพศลบเองไม่ได้ (ประโยคจะขาดประธาน) จึงให้โมเดลเขียนใหม่
 _GENDERED_PRONOUN = re.compile(r"ดิฉัน")
 # อักษรของภาษาอื่นที่หลุดกลางคำตอบภาษาไทย (เคยพบอักษรจีนกลางประโยค) อนุญาตละติน ตัวเลข สัญลักษณ์ และอีโมจิ
@@ -23,6 +24,7 @@ _CITATION_BARE = re.compile(r"\s*(?<![A-Za-z])web:\d+")
 
 # จำนวนเงินที่ตามด้วยบาทหรือนำหน้าด้วย ฿ เช่น "1,200 บาท" "฿300"
 _AMOUNT = re.compile(r"฿\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*บาท")
+AMOUNT_PATTERN = _AMOUNT
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 # ยอดรวมตามจำนวนชั่วโมง/วันที่ผู้ใช้อาจถาม (เรต x n) ถือว่าตรวจได้จากเรตจริง
 _MAX_MULTIPLIER = 90
@@ -111,8 +113,16 @@ def clean_user_text(text: str, item_ids=(), article_ids=()) -> str:
 
 
 def clean_reply(text: str, item_ids=(), article_ids=()) -> str:
-    """ข้อความตอบต่อแสดงเป็นปุ่ม จึงไม่มีตัวหนาแบบ markdown"""
+    """ข้อความตอบต่อแสดงเป็นปุ่ม จึงไม่มีตัวหนาแบบ markdown
+
+    ปุ่มที่มี placeholder ของตัวอย่างใน skill (เช่น "<ชื่ออุปกรณ์ที่สนใจ>") ถูกทิ้งทั้งปุ่ม เพราะผู้ใช้กดแล้วส่งข้อความที่ไม่มีความหมาย
+    """
+    if _PLACEHOLDER.search(text or ""):
+        return ""
     return clean_user_text(text, item_ids, article_ids).replace("**", "").strip()
+
+
+_PLACEHOLDER = re.compile(r"<[^<>\n]{1,40}>")
 
 
 # คำยี่ห้อ/รุ่นในชื่อที่สั้นกว่านี้ (เช่น "S26" "Pro") ซ้ำกับคำทั่วไปได้ง่าย จึงไม่นับเป็นการเอ่ยถึงสินค้า
@@ -130,6 +140,51 @@ def mentions(text: str, name: str, others=()) -> bool:
     name = _fold(name)
     other_names = [other for other in (_fold(entry) for entry in others) if other and other != name]
     return _mention_at(_fold(text), name, other_names) is not None
+
+
+def mention_spans(text: str, names: list[str]) -> dict[str, list[str]]:
+    """ข้อความ (ผ่าน fold_text) ตั้งแต่จุดที่เอ่ยชื่อสินค้าแต่ละชิ้นจนถึงชื่อชิ้นถัดไป ไม่ตัดตามบรรทัด
+
+    ใช้เมื่อข้อมูลของชิ้นหนึ่งอยู่คนละบรรทัดกับชื่อ เช่น bullet ชื่อแล้วบรรทัดถัดไปเป็นราคา
+    ชิ้นที่ข้อความไม่เอ่ยถึงไม่อยู่ในผลลัพธ์
+    """
+    folded = _fold(text)
+    names = list(dict.fromkeys(names))
+    folded_names = {name: _fold(name) for name in names}
+    starts: dict[str, list[int]] = {}
+    for name, folded_name in folded_names.items():
+        if not folded_name:
+            continue
+        # ทุกตำแหน่งที่เอ่ยชื่อเต็ม: บทนำมักเอ่ยชื่อทุกชิ้นก่อน แล้วค่อยลงรายละเอียดทีละชิ้น (final review ข้อ 3)
+        positions = [index for index in range(len(folded)) if folded.startswith(folded_name, index)]
+        if not positions:
+            others = [other for other in folded_names.values() if other != folded_name]
+            first = _mention_at(folded, folded_name, others)
+            positions = [first] if first is not None else []
+        if positions:
+            starts[name] = positions
+    ordered = sorted({position for positions in starts.values() for position in positions})
+    spans = {}
+    for name, positions in starts.items():
+        spans[name] = []
+        for position in positions:
+            later = [start for start in ordered if start > position]
+            spans[name].append(folded[position:later[0] if later else len(folded)])
+    return spans
+
+
+def statement_containing(text: str, quote: str) -> str:
+    """ข้อความย่อย (ตามบรรทัดและจุดจบประโยค) ที่มีคำอ้างนี้ ถ้าหาไม่เจอคืนคำอ้างเอง"""
+    target = _fold(quote)
+    for part in _STATEMENT_SPLIT.split(text or ""):
+        if target and target in _fold(part):
+            return part.strip(" -•*")
+    return quote
+
+
+def fold_text(text: str) -> str:
+    """แปลงข้อความแบบเดียวกับที่ใช้เทียบชื่อสินค้า (ช่องว่างพิเศษ ตัวพิมพ์) ให้ส่วนอื่นเทียบชื่อด้วยกติกาเดียวกัน"""
+    return _fold(text)
 
 
 def _fold(text: str) -> str:

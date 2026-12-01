@@ -12,8 +12,8 @@ from pydantic_core import PydanticCustomError
 
 from app.application.harness.checks import check_user_text, clean_user_text
 from app.application.services.catalog_guidance import validated_schema
-from app.domain.entities.turn import (AnswerDraft, BudgetConstraint, ItemPick, RentalLength, ReviewVerdict,
-                                      TurnUnderstanding, described)
+from app.domain.entities.turn import (AnswerDraft, BudgetConstraint, ClaimFindings, ItemPick, QuestionCoverage, RentalLength,
+                                      ReviewVerdict, TurnUnderstanding, UnsupportedClaim, described)
 from app.domain.exceptions import GuidanceGenerationError
 from app.domain.interfaces.generation_stage import GenerationRequest, Provenance, Stage, generation_stage
 from app.domain.interfaces.llm_service import LLMServiceInterface
@@ -137,19 +137,63 @@ class AnswerStep:
         return await _generate(self._llm, request, "repair" if repair else "evidence")
 
 
+class ClaimCheckStep:
+    """ตรวจคำอ้างต่อประกาศทีละชิ้นเป็นงานเดียว ใช้โมเดลกลุ่มผู้ตรวจและต้องไม่ใช่โมเดลเดียวกับผู้เขียน
+
+    live eval 2026-12-01 ผู้ตรวจหลักที่ต้องตรวจทุกเรื่องพร้อมกันปล่อยคำอ้างเกินประกาศผ่าน (กล้องมือถือ, ไฟสีสัน)
+    """
+
+    def __init__(self, llm: LLMServiceInterface, docs, temperature: float):
+        self._llm, self._docs, self._temperature = llm, docs, temperature
+
+    @staticmethod
+    def schema(names: tuple[str, ...]) -> type[ClaimFindings]:
+        claim = create_model("TurnUnsupportedClaim", __base__=UnsupportedClaim, listing=(Literal[names], ...))
+        return create_model("ClaimFindingsOutput", __base__=ClaimFindings, unsupported=(List[claim], ...))
+
+    def request(self, claims: list[dict]) -> GenerationRequest:
+        names = tuple(dict.fromkeys(claim["listing"] for claim in claims))
+        return GenerationRequest(prompt=_dumps({"listings": claims}), schema=self.schema(names),
+                                 system_instruction=self._docs.instructions(["claims"]),
+                                 temperature=self._temperature)
+
+    async def run(self, request: GenerationRequest, writer: Provenance) -> StepResult:
+        # ใช้ stage shortlist (ไม่มีขั้นอื่นใช้แล้ว) เพราะ cascade จองโควตา stage review ไว้ให้ผู้ตรวจหลักช่องเดียวต่อ turn
+        # ถ้าใช้ stage review จะแย่งช่องนั้นจนทั้ง turn ได้ providers_exhausted (final review ข้อ 1)
+        # shortlist จองโควตาของตัวเองโดยไม่แตะช่องของผู้ตรวจ และยังกันโมเดลผู้เขียนด้วย excluded
+        result = await _generate(self._llm, request, "shortlist", excluded=(writer,))
+        if result.provenance == writer:
+            raise GuidanceGenerationError("review_model_not_independent")
+        return result
+
+
 class ReviewStep:
     """ผู้ตรวจอิสระ (โมเดลคนละตัวกับผู้เขียน) ตรวจร่างกับคำถามและหลักฐานชุดเดียวกับที่ผู้เขียนเห็น"""
 
     def __init__(self, llm: LLMServiceInterface, docs, temperature: float):
         self._llm, self._docs, self._temperature = llm, docs, temperature
 
+    @staticmethod
+    def schema(questions: tuple[str, ...]) -> type[ReviewVerdict]:
+        """ผูก coverage.question เป็น enum ของคำถามใน turn ให้ harness จับคู่ผลตรวจกับคำถามด้วยข้อความได้แน่นอน
+
+        ไม่บังคับจำนวนขั้นต่ำ เพราะ coverage ที่ขาดถูกเติมเป็นยังไม่ได้ตอบใน harness แทนการทำให้ทั้ง turn ล้ม
+        """
+        if not questions:
+            return ReviewVerdict
+        coverage = create_model("TurnQuestionCoverage", __base__=QuestionCoverage,
+                                question=(Literal[questions], ...))
+        return create_model("ReviewVerdictOutput", __base__=ReviewVerdict,
+                            coverage=(List[coverage], Field(max_length=len(questions))))
+
     def request(self, payload: dict, skills: list[str]) -> GenerationRequest:
         # เกณฑ์ตรวจเฉพาะงานของ turn ต่อท้ายคำสั่งกลางของผู้ตรวจ
         criteria = [self._docs.skill(skill).review_criteria for skill in ["answer", *skills]]
         instruction = self._docs.instructions(["review"]) + "\n\nSkill criteria for this turn:\n" + "\n".join(
             f"- {text}" for text in criteria)
-        return GenerationRequest(prompt=_dumps(payload), schema=ReviewVerdict, system_instruction=instruction,
-                                 temperature=self._temperature)
+        questions = tuple(dict.fromkeys(payload["questions_to_answer"]))
+        return GenerationRequest(prompt=_dumps(payload), schema=self.schema(questions),
+                                 system_instruction=instruction, temperature=self._temperature)
 
     async def run(self, request: GenerationRequest, writer: Provenance,
                   recovery_request: GenerationRequest | None) -> StepResult:

@@ -52,6 +52,8 @@ class TurnUnderstanding(BaseModel):
     categories: List[str] = described(
         "Catalog categories whose items could serve the need, including categories with workable substitutes; "
         "empty when no item is wanted.")
+    asks_price: bool = described(
+        "True when the user asks what something costs (price, rate or total) for the item or kind they want.")
     search_query: Optional[str] = described(
         "A short web search query when web_research is a task, otherwise null.")
 
@@ -85,6 +87,17 @@ class ReviewIssue(BaseModel):
     quote: str = described("The exact draft text with the problem; empty string when something is missing.")
     problem: str = Field(min_length=1)
     fix: str = described("What the writer must change.", min_length=1)
+
+
+class UnsupportedClaim(BaseModel):
+    """คำอ้างในคำตอบเรื่องประกาศหนึ่งชิ้นที่ประกาศไม่ได้ระบุหรือขัดกับประกาศ (ผลของขั้น claim check)"""
+    listing: str
+    quote: str = described("The exact words from reply_says that the listing does not support.", min_length=1)
+    problem: str = Field(min_length=1)
+
+
+class ClaimFindings(BaseModel):
+    unsupported: List[UnsupportedClaim]
 
 
 class QuestionCoverage(BaseModel):
