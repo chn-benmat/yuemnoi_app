@@ -133,6 +133,11 @@ def mentions(text: str, name: str, others=()) -> bool:
     return _mention_at(_fold(text), name, other_names) is not None
 
 
+def fold_text(text: str) -> str:
+    """แปลงข้อความแบบเดียวกับที่ใช้เทียบชื่อสินค้า (ช่องว่างพิเศษ ตัวพิมพ์) ให้ส่วนอื่นเทียบชื่อด้วยกติกาเดียวกัน"""
+    return _fold(text)
+
+
 def _fold(text: str) -> str:
     # ชื่อในคลังอาจมีช่องว่างพิเศษ/zero-width ที่ clean_user_text ลบจากคำตอบไปแล้ว จึงต้องแปลงแบบเดียวกันก่อนเทียบ
     return _normalize(text).casefold().strip()

@@ -104,20 +104,26 @@ class ChatHarness:
 
     # ---------- payload ของแต่ละขั้น ----------
 
+    @staticmethod
+    def _budget_view(understanding: TurnUnderstanding, evidence: TurnEvidence) -> dict | None:
+        """งบของ turn: basis บอกว่า within_budget ของแต่ละประกาศเทียบกับอะไร (ต่อหน่วย / ยอดรวมตามระยะเวลา /
+        หน่วยที่ประกาศไม่มีเรต / ไม่รู้ช่วงเวลา) งบไม่บอกช่วงเวลามีรายชื่อที่อยู่ในงบแยกตามช่วงเวลาให้แสดงทั้งสองแบบ"""
+        budget = understanding.budget
+        if budget is None:
+            return None
+        fits = evidence.fits_by_period()
+        return {"maximum": budget.maximum, "units": budget.units, "basis": evidence.budget_basis(),
+                **({"fits_by_period": fits} if fits is not None else {})}
+
     def _answer_payload(self, request, conversation, understanding: TurnUnderstanding, evidence: TurnEvidence,
                         whole_shop: bool) -> dict:
-        budget = understanding.budget
         return {
             "current_message": request.effective_message,
             "conversation": conversation,
             "restated_need": understanding.restated_need,
             "questions_to_answer": understanding.questions,
             "wanted": understanding.wanted,
-            # basis บอกว่าผล within_budget ในแต่ละประกาศเทียบกับอะไร (ต่อหน่วย / ยอดรวมตามระยะเวลา / ไม่รู้ช่วงเวลา)
-            "budget": ({"maximum": budget.maximum, "units": budget.units, "basis": evidence.budget_basis(),
-                        # งบไม่บอกช่วงเวลา: รายชื่อที่อยู่ในงบแยกตามช่วงเวลา (คำนวณจากเรตจริง) ให้แสดงทั้งสองแบบ
-                        **({"fits_by_period": fits} if (fits := evidence.fits_by_period()) is not None else {})}
-                       if budget else None),
+            "budget": self._budget_view(understanding, evidence),
             "rental_length": (understanding.rental_length.model_dump() if understanding.rental_length else None),
             "catalog": {"is_whole_shop": whole_shop, "unavailable": evidence.catalog_unavailable,
                         "items": evidence.item_records()},
@@ -135,6 +141,9 @@ class ChatHarness:
             "current_message": request.effective_message,
             "conversation": conversation,
             "questions_to_answer": understanding.questions,
+            # งบและระยะเวลาชุดเดียวกับที่ผู้เขียนเห็น ผู้ตรวจจึงเทียบคำว่า "อยู่ในงบ" กับผลคำนวณจริงได้
+            "budget": self._budget_view(understanding, evidence),
+            "rental_length": (understanding.rental_length.model_dump() if understanding.rental_length else None),
             "draft": {
                 "answer": draft.answer,
                 "items": [{"item_id": pick.item_id, "name": names[pick.item_id], "match": pick.match,
@@ -195,11 +204,17 @@ class ChatHarness:
             if not warming.done():
                 warming.cancel()
             await asyncio.gather(warming, return_exceptions=True)
+        from_cache = False
+        if not available and cached_ok:
+            # refresh ล้มแต่ cache ของคลังจริงอ่านได้ ตอบจาก cache แทนการตอบ error ทั้ง turn (เป็นข้อมูลจริง ไม่ใช่ mock)
+            snapshot, available, from_cache = cached, True, True
         if not available:
             if "catalog" in understanding.tasks:
                 raise GuidanceGenerationError("catalog_unavailable")
             snapshot = []
-        view = catalog_view(snapshot, understanding, self._catalog_limit)
+        referenced = request.context.referenced_item_ids if request.context else []
+        view = catalog_view(snapshot, understanding, self._catalog_limit, referenced_ids=referenced,
+                            message=request.effective_message or "")
         evidence = TurnEvidence(items=view, articles=articles, unapproved_topics=pending,
                                 presentation=presentation_for(self._presentation, understanding.budget, view,
                                                               understanding.rental_length),
@@ -209,7 +224,7 @@ class ChatHarness:
         # คลังอ่านไม่ได้ รายการว่างไม่ใช่ทั้งร้าน มิฉะนั้นผู้เขียนจะตอบว่าร้านไม่มีของ
         whole_shop = available and len(view) == len(snapshot)
         draft = await self._write_and_review(request, conversation, understanding, evidence, whole_shop)
-        fresh = await self._check_freshness(knowledge, draft, evidence)
+        fresh = await self._check_freshness(knowledge, draft, evidence, from_cache=from_cache)
         return assemble(session_id=request.session_id or uuid4().hex, understanding=understanding, draft=draft,
                         evidence=evidence, fresh_items=fresh)
 
@@ -334,7 +349,8 @@ class ChatHarness:
         error.draft = draft.model_dump(mode="json")
         raise error
 
-    async def _check_freshness(self, knowledge, draft: AnswerDraft, evidence: TurnEvidence) -> dict[str, Item]:
+    async def _check_freshness(self, knowledge, draft: AnswerDraft, evidence: TurnEvidence, *,
+                               from_cache: bool = False) -> dict[str, Item]:
         """ไม่เผยแพร่ข้อมูลที่เปลี่ยนระหว่างเขียน: knowledge ฉบับใหม่ หรือสินค้าในการ์ดถูกแก้ราคา/สถานะ/ชื่อ"""
         if (await self._knowledge.get_approved_knowledge()).document_sha256 != knowledge.document_sha256:
             raise GuidanceGenerationError("knowledge_changed")
@@ -342,6 +358,10 @@ class ChatHarness:
         if not picked:
             return {}
         fresh, available = await self._read_catalog(refresh=True)
+        if not available and from_cache:
+            # turn นี้ตอบจาก cache เพราะ refresh ล้ม ยืนยันซ้ำไม่ได้ การ์ดจึงใช้ค่าชุดเดียวกับที่ผู้เขียนและผู้ตรวจเห็น
+            written = {item.id: item for item in evidence.items}
+            return {item_id: written[item_id] for item_id in picked}
         if not available:
             raise GuidanceGenerationError("catalog_unavailable")
         current = {item.id: item for item in fresh}

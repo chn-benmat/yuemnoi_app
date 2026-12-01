@@ -479,3 +479,47 @@ async def test_context_from_previous_turn_reaches_both_steps():
         assert conversation["previous_turn"]["referenced_item_ids"] == ["phone"]
         assert [m["content"] for m in conversation["messages"]] == ["มีกล้องไหม", "มี Samsung"]
     assert response.context.session_id == "s1"
+
+
+async def test_large_catalog_keeps_listings_referenced_last_turn_or_named_now():
+    # code review 2026-12-01: คลังใหญ่เกินเพดานตัดชิ้นที่ผู้ใช้อ้างถึง ("อันที่แนะนำเมื่อกี้", ชื่อที่ไม่ว่าง) ทิ้งได้
+    from app.domain.entities.chat_result import SessionContext
+    many = [make_item(f"t{i}", category="แคมป์ปิงและกิจกรรมกลางแจ้ง") for i in range(4)] + \
+           [make_item("cam", name="กล้อง Fujifilm X100", status="rented"), make_item("old")]
+    context = SessionContext(session_id="s1", user_goal="หาของแคมป์", referenced_item_ids=["old"])
+    llm = FakeLLM([understanding(categories=("แคมป์ปิงและกิจกรรมกลางแจ้ง",)), draft(), verdict()])
+    await make_harness(llm, MemoryItems(many), catalog_limit=3).execute(
+        make_request("กล้อง Fujifilm X100 ว่างหรือยัง แล้วอันเมื่อกี้ล่ะ", session_id="s1", context=context))
+    ids = [item["id"] for item in _payload(llm, 1)["catalog"]["items"]]
+    assert ids[:2] == ["cam", "old"] and len(ids) == 3
+
+
+async def test_reviewer_sees_the_same_budget_and_length_as_the_writer():
+    llm = FakeLLM([understanding(budget=budget(300)), draft(), verdict()])
+    await make_harness(llm).execute(make_request("งบ 300 มีอะไรบ้าง"))
+    assert _payload(llm, 2)["budget"] == _payload(llm, 1)["budget"]
+    assert _payload(llm, 2)["budget"]["basis"] == "period_unknown"
+    assert _payload(llm, 2)["rental_length"] is None
+
+
+async def test_fresh_refresh_failure_falls_back_to_the_cached_catalog():
+    # cache อ่านได้แต่ refresh ล้ม: ตอบจากคลังจริงใน cache แทนการตอบ error ทั้ง turn
+    items = MemoryItems(shop())
+
+    async def refresh_down(*, refresh=False):
+        if refresh:
+            from app.core.exceptions import DatabaseException
+            raise DatabaseException("refresh")
+        return shop()
+    items.get_all_items = refresh_down
+    llm = FakeLLM([understanding(), draft(picks=[("phone", "alternative")]), verdict()])
+    response = await make_harness(llm, items).execute(make_request())
+    assert [item.id for item in response.items] == ["phone"]
+    assert _payload(llm, 1)["catalog"]["unavailable"] is False
+
+
+def test_short_generic_names_are_not_pinned_by_substring():
+    from app.application.harness.evidence import catalog_view
+    many = [make_item("lamp", name="ไฟ", category="อื่น ๆ")] + [make_item(f"t{i}") for i in range(4)]
+    view = catalog_view(many, understanding(categories=("กล้องและอุปกรณ์ถ่ายภาพ",)), 3, message="มีไฟฉายไหม")
+    assert "lamp" not in [item.id for item in view]

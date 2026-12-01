@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from app.application.dtos.chat_dto import ChatRequestDTO
-from app.application.harness.checks import numbers_in
+from app.application.harness.checks import fold_text, numbers_in
 from app.application.services.catalog_guidance import presented_record
 from app.application.services.conversation_context import ContextLimits, conversation_context
 from app.domain.entities.app_knowledge import KnowledgeArticle, KnowledgeSnapshot
@@ -54,19 +54,34 @@ def budget_units(items: list[Item], budget: BudgetConstraint | None) -> list[str
     return [unit for unit in dict.fromkeys(budget.units) if unit in available]
 
 
-def catalog_view(items: list[Item], understanding: TurnUnderstanding | None, limit: int) -> list[Item]:
+# ความยาวขั้นต่ำของชื่อประกาศที่ใช้ pin เมื่อข้อความเอ่ยชื่อเต็ม (เท่ากับเกณฑ์ส่วนต้นของชื่อใน checks.mentions)
+PINNED_NAME_CHARACTERS = 8
+
+
+def catalog_view(items: list[Item], understanding: TurnUnderstanding | None, limit: int, *,
+                 referenced_ids=(), message: str = "") -> list[Item]:
     """สินค้าที่ผู้เขียนเห็นใน turn นี้
 
     คลังเล็กส่งทั้งร้าน ผู้เขียนจึงเสนอของข้ามหมวดที่ใช้แทนได้จริง เมื่อคลังใหญ่เกินเพดานใช้หมวดที่ขั้นเข้าใจ
     คำถามเลือกไว้ (รวมหมวดของทางเลือก) แล้วให้ของที่ว่างมาก่อน โดยคงลำดับเดิมของคลัง
+    ชิ้นที่รอบก่อนแนะนำไว้ (referenced_ids) และชิ้นที่ข้อความเอ่ยชื่อเต็มอยู่หน้าเสมอ แม้ไม่ว่างหรืออยู่นอกหมวด
+    (code review 2026-12-01: "อันที่แนะนำเมื่อกี้ยังว่างไหม" เคยได้คำตอบว่าไม่มี เพราะชิ้นนั้นถูกตัดตามเพดาน)
+    การเทียบชื่อเต็มเป็นการดึงหลักฐานตามชื่อจริงในคลัง ไม่ใช่การตีความเจตนา
     """
     if len(items) <= limit:
         return list(items)
+    referenced = set(referenced_ids)
+    text = fold_text(message)
+    # ชื่อสั้นอย่าง "ไฟ" ตรงกับคำทั่วไป ("ไฟฉาย" "ไฟฟ้า") จึง pin ตามชื่อเฉพาะชื่อที่ยาวพอจะเป็นชื่อประกาศจริง
+    pinned = [item for item in items
+              if item.id in referenced
+              or (len(name := fold_text(item.name)) >= PINNED_NAME_CHARACTERS and name in text)][:limit]
+    kept = {item.id for item in pinned}
     wanted = set(understanding.categories) if understanding else set()
     pool = [item for item in items if item.category in wanted] if wanted else list(items)
-    pool = pool or list(items)
+    pool = [item for item in (pool or list(items)) if item.id not in kept]
     pool.sort(key=lambda item: not item.is_available)
-    return pool[:limit]
+    return pinned + pool[:limit - len(pinned)]
 
 
 @dataclass
