@@ -535,3 +535,64 @@ async def test_price_question_without_price_goes_to_repair():
     issues = _payload(llm, 3)["review_feedback"]["issues"]
     assert issues[0]["kind"] == "unanswered_question" and "Samsung Galaxy S26" in issues[0]["problem"]
     assert response.response.endswith("500 บาทต่อวัน")
+
+
+def _claims(*found) -> "ClaimFindings":
+    from app.domain.entities.turn import ClaimFindings, UnsupportedClaim
+    return ClaimFindings(unsupported=[UnsupportedClaim(listing=listing, quote=quote, problem="not stated")
+                                      for listing, quote in found])
+
+
+_OVERCLAIM = "ไม่มีกล้อง มี **OPPO Reno16 Pro** ประกาศระบุว่ากล้องใช้งานได้ปกติ"
+
+
+def _oppo_shop():
+    return MemoryItems([make_item("oppo", category="โทรศัพท์และอุปกรณ์สื่อสาร", name="OPPO Reno16 Pro",
+                                  description="โทรศัพท์ไม่มีตำหนิ ตัวเครื่องสะอาด")])
+
+
+async def test_claim_check_turns_unsupported_camera_claim_into_repair():
+    # live 2026-12-01 (mixed-01): อ้างว่าประกาศระบุกล้อง ทั้งที่ประกาศไม่พูดถึงกล้อง ผู้ตรวจหลักปล่อยผ่าน
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
+                   _claims(("OPPO Reno16 Pro", "ประกาศระบุว่ากล้องใช้งานได้ปกติ")),
+                   draft("ไม่มีกล้อง มี **OPPO Reno16 Pro** ซึ่งประกาศไม่ได้ระบุเรื่องกล้อง", picks=[("oppo", "alternative")]),
+                   verdict()])
+    response = await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    # ขั้นตรวจคำอ้างรันเฉพาะร่างแรก ทั้ง turn จึงใช้ 6 call ตามเพดานของ runtime
+    assert _stages(llm) == ["planning", "evidence", "review", "review", "repair", "review"]
+    issue = _payload(llm, 4)["review_feedback"]["issues"][0]
+    assert issue["kind"] == "wrong_fact" and issue["quote"] == "ประกาศระบุว่ากล้องใช้งานได้ปกติ"
+    assert "ไม่ได้ระบุเรื่องกล้อง" in response.response
+    # ขั้นตรวจคำอ้างเห็นคู่ข้อความกับประกาศ และเป็นโมเดลคนละตัวกับผู้เขียน
+    assert json.loads(llm.calls[3]["prompt"])["listings"][0]["listing"] == "OPPO Reno16 Pro"
+    assert "instruction:claims" in llm.calls[3]["system_instruction"]
+
+
+async def test_claim_finding_with_quote_not_in_draft_is_ignored():
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
+                   _claims(("OPPO Reno16 Pro", "กล้องคมชัดระดับโปร"))])
+    response = await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    assert _stages(llm) == ["planning", "evidence", "review", "review"] and response.response == _OVERCLAIM
+
+
+async def test_repair_that_keeps_a_flagged_claim_is_still_rejected():
+    # คำอ้างที่ขั้นตรวจเจอในร่างแรกยังถูกนับในร่างที่แก้ แม้ไม่ได้เรียกขั้นตรวจซ้ำ
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
+                   _claims(("OPPO Reno16 Pro", "ประกาศระบุว่ากล้องใช้งานได้ปกติ")),
+                   draft(_OVERCLAIM + " สภาพสะอาด", picks=[("oppo", "alternative")]), verdict()])
+    with pytest.raises(GuidanceGenerationError) as error:
+        await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())
+    assert error.value.code == "response_quality_rejected"
+
+
+async def test_claim_check_is_skipped_without_listing_claims():
+    llm = FakeLLM([understanding(tasks=("app_help",), wanted=None), draft("จ่ายด้วยเงินสดหรือพร้อมเพย์"), verdict()])
+    await make_harness(llm, claim_check=True).execute(make_request("จ่ายเงินยังไง"))
+    assert _stages(llm) == ["planning", "evidence", "review"]
+
+
+async def test_claim_check_without_available_model_raises_provider_error():
+    llm = FakeLLM([understanding(), draft(_OVERCLAIM, picks=[("oppo", "alternative")]), verdict(),
+                   AllLLMProvidersExhaustedException(code="all_providers_failed")])
+    with pytest.raises(AllLLMProvidersExhaustedException):
+        await make_harness(llm, _oppo_shop(), claim_check=True).execute(make_request())

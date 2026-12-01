@@ -12,8 +12,8 @@ from pydantic_core import PydanticCustomError
 
 from app.application.harness.checks import check_user_text, clean_user_text
 from app.application.services.catalog_guidance import validated_schema
-from app.domain.entities.turn import (AnswerDraft, BudgetConstraint, ItemPick, QuestionCoverage, RentalLength,
-                                      ReviewVerdict, TurnUnderstanding, described)
+from app.domain.entities.turn import (AnswerDraft, BudgetConstraint, ClaimFindings, ItemPick, QuestionCoverage, RentalLength,
+                                      ReviewVerdict, TurnUnderstanding, UnsupportedClaim, described)
 from app.domain.exceptions import GuidanceGenerationError
 from app.domain.interfaces.generation_stage import GenerationRequest, Provenance, Stage, generation_stage
 from app.domain.interfaces.llm_service import LLMServiceInterface
@@ -135,6 +135,33 @@ class AnswerStep:
 
     async def run(self, request: GenerationRequest, *, repair: bool = False) -> StepResult:
         return await _generate(self._llm, request, "repair" if repair else "evidence")
+
+
+class ClaimCheckStep:
+    """ตรวจคำอ้างต่อประกาศทีละชิ้นเป็นงานเดียว ใช้โมเดลกลุ่มผู้ตรวจและต้องไม่ใช่โมเดลเดียวกับผู้เขียน
+
+    live eval 2026-12-01 ผู้ตรวจหลักที่ต้องตรวจทุกเรื่องพร้อมกันปล่อยคำอ้างเกินประกาศผ่าน (กล้องมือถือ, ไฟสีสัน)
+    """
+
+    def __init__(self, llm: LLMServiceInterface, docs, temperature: float):
+        self._llm, self._docs, self._temperature = llm, docs, temperature
+
+    @staticmethod
+    def schema(names: tuple[str, ...]) -> type[ClaimFindings]:
+        claim = create_model("TurnUnsupportedClaim", __base__=UnsupportedClaim, listing=(Literal[names], ...))
+        return create_model("ClaimFindingsOutput", __base__=ClaimFindings, unsupported=(List[claim], ...))
+
+    def request(self, claims: list[dict]) -> GenerationRequest:
+        names = tuple(dict.fromkeys(claim["listing"] for claim in claims))
+        return GenerationRequest(prompt=_dumps({"listings": claims}), schema=self.schema(names),
+                                 system_instruction=self._docs.instructions(["claims"]),
+                                 temperature=self._temperature)
+
+    async def run(self, request: GenerationRequest, writer: Provenance) -> StepResult:
+        result = await _generate(self._llm, request, "review", excluded=(writer,))
+        if result.provenance == writer:
+            raise GuidanceGenerationError("review_model_not_independent")
+        return result
 
 
 class ReviewStep:

@@ -107,7 +107,8 @@
         "app_help",
         "web_research",
         "converse",
-        "review"
+        "review",
+        "claims"
       ],
       "title": "Skill Id",
       "type": "string"

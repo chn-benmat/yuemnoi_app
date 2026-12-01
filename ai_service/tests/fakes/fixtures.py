@@ -130,7 +130,9 @@ class CallGuard:
         return self.maximum - len(self.llm.calls)
 
 
-def make_harness(llm, items=None, *, knowledge=None, search=None, guard=None, docs=None, catalog_limit=25):
+def make_harness(llm, items=None, *, knowledge=None, search=None, guard=None, docs=None, catalog_limit=25,
+                 claim_check=False):
     return ChatHarness(llm, items or MemoryItems(shop()), knowledge or MemoryKnowledge([article()]), search,
                        docs or StubDocs(), LIMITS, presentation=PRESENTATION, max_items=3, temperature=0.1,
-                       catalog_limit=catalog_limit, search_results=5, execution_guard=guard)
+                       catalog_limit=catalog_limit, search_results=5, execution_guard=guard,
+                       claim_check=claim_check)

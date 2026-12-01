@@ -89,6 +89,17 @@ class ReviewIssue(BaseModel):
     fix: str = described("What the writer must change.", min_length=1)
 
 
+class UnsupportedClaim(BaseModel):
+    """คำอ้างในคำตอบเรื่องประกาศหนึ่งชิ้นที่ประกาศไม่ได้ระบุหรือขัดกับประกาศ (ผลของขั้น claim check)"""
+    listing: str
+    quote: str = described("The exact words from reply_says that the listing does not support.", min_length=1)
+    problem: str = Field(min_length=1)
+
+
+class ClaimFindings(BaseModel):
+    unsupported: List[UnsupportedClaim]
+
+
 class QuestionCoverage(BaseModel):
     question: str
     answered: bool = described("True only when the draft directly answers this question.")

@@ -11,17 +11,18 @@ from uuid import uuid4
 
 from app.application.dtos.chat_dto import ChatRequestDTO, ChatResponseDTO
 from app.application.harness.assembly import assemble, ordered_picks, select_flow
-from app.application.harness.checks import (clean_reply, clean_user_text, listing_claims, mentions,
+from app.application.harness.checks import (clean_reply, clean_user_text, fold_text, listing_claims, mentions,
                                             unverified_amounts)
 from app.application.harness.coverage_checks import automatic_issues
 from app.application.harness.evidence import (TurnEvidence, approved_articles, budget_units, catalog_view,
                                               conversation_view, presentation_for)
-from app.application.harness.steps import AnswerStep, ReviewStep, StepResult, UnderstandStep
+from app.application.harness.steps import AnswerStep, ClaimCheckStep, ReviewStep, StepResult, UnderstandStep
 from app.application.services.conversation_context import ContextLimits
 from app.core.exceptions import AllLLMProvidersExhaustedException, DatabaseException
 from app.domain.entities.item import Item
 from app.domain.entities.search_source import SearchOutcome
-from app.domain.entities.turn import AnswerDraft, QuestionCoverage, ReviewIssue, ReviewVerdict, TurnUnderstanding
+from app.domain.entities.turn import (AnswerDraft, ClaimFindings, QuestionCoverage, ReviewIssue, ReviewVerdict,
+                                      TurnUnderstanding)
 from app.domain.exceptions import GuidanceGenerationError
 from app.domain.interfaces.chat_diagnostics import record_diagnostic
 
@@ -50,6 +51,21 @@ def _severity(verdict: ReviewVerdict) -> tuple[int, int, int]:
     return len(verdict.blocking), missing, minor
 
 
+# ป้ายของ issue ที่มาจากขั้นตรวจคำอ้าง ใช้หาคำอ้างเดิมเพื่อตรวจซ้ำในร่างที่แก้
+_CLAIM_PREFIX = "Listing claim not supported - "
+
+
+def _claim_issues(findings: ClaimFindings, answer: str) -> list[ReviewIssue]:
+    """คำอ้างเกินประกาศเป็น wrong_fact ตามกติกาเผยแพร่ ทิ้ง finding ที่ quote ไม่อยู่ในร่างจริง (โมเดลถอดความ)
+    เพื่อไม่ให้รอบแก้ไล่แก้ข้อความที่ไม่มีอยู่"""
+    text = fold_text(answer)
+    return [ReviewIssue(kind="wrong_fact", quote=claim.quote,
+                        problem=f"{_CLAIM_PREFIX}{claim.listing}: {claim.problem}",
+                        fix=f"Describe {claim.listing} only with what its listing states, "
+                            "or say the listing does not state it.")
+            for claim in findings.unsupported if fold_text(claim.quote) in text]
+
+
 def _unnamed_cards_issue(names: list[str]) -> ReviewIssue:
     return ReviewIssue(kind="unclear", quote="", problem=_UNNAMED_CARDS_PROBLEM + ", ".join(names),
                        fix="Name each listing you recommend in the reply with its exact name and why it fits the "
@@ -59,7 +75,7 @@ def _unnamed_cards_issue(names: list[str]) -> ReviewIssue:
 class ChatHarness:
     def __init__(self, llm, items, knowledge, search, docs, context_limits: ContextLimits, *, presentation: dict,
                  max_items: int, temperature: float, catalog_limit: int, search_results: int,
-                 execution_guard=None):
+                 execution_guard=None, claim_check: bool = True):
         self._items, self._knowledge, self._search = items, knowledge, search
         self._limits, self._presentation = context_limits, presentation
         self._max_items, self._catalog_limit, self._search_results = max_items, catalog_limit, search_results
@@ -67,6 +83,8 @@ class ChatHarness:
         self._understand = UnderstandStep(llm, docs, temperature)
         self._answer = AnswerStep(llm, docs, temperature, max_items)
         self._review = ReviewStep(llm, docs, temperature)
+        self._claims = ClaimCheckStep(llm, docs, temperature)
+        self._claim_check = claim_check
 
     # ---------- ข้อมูลของ turn ----------
 
@@ -248,11 +266,14 @@ class ChatHarness:
         if remaining is not None and remaining < _REPAIR_CALLS:
             return self._accept_or_reject(first.output, verdict)
         feedback = {**verdict.feedback(), "previous_draft": first.output.model_dump(mode="json")}
+        # ขั้นตรวจคำอ้างรันเฉพาะร่างแรก เพื่อให้ทั้ง turn อยู่ในเพดาน logical call ของ runtime (6)
+        # ร่างที่แก้ยังถูกนับว่าผิดถ้าคำอ้างเดิมยังอยู่ ส่วนคำอ้างใหม่ในร่างที่แก้เหลือผู้ตรวจหลักเป็นด่าน
+        found = [issue for issue in verdict.issues if issue.problem.startswith(_CLAIM_PREFIX)]
         try:
             second, second_dropped = self._tidy(await self._answer.run(
                 self._answer.request(payload, skills, ids, feedback=feedback), repair=True), evidence)
             second_verdict = await self._check(request, conversation, understanding, evidence, second, whole_shop,
-                                               skills, None, second_dropped)
+                                               skills, None, second_dropped, earlier_claims=found)
         except (AllLLMProvidersExhaustedException, GuidanceGenerationError):
             # รอบแก้ทำไม่สำเร็จ ร่างแรกที่ไม่มีข้อเท็จจริงผิดยังเผยแพร่ได้ ถ้ามีต้องรายงาน error ตามจริง
             if verdict.blocking:
@@ -270,11 +291,32 @@ class ChatHarness:
         return self._accept_or_reject(second.output, second_verdict)
 
     async def _check(self, request, conversation, understanding, evidence, written: StepResult, whole_shop, skills,
-                     recovery, dropped: list[str]) -> ReviewVerdict:
-        review_request = self._review.request(
-            self._review_payload(request, conversation, understanding, evidence, written.output, whole_shop), skills)
-        reviewed = await self._review.run(review_request, written.provenance, recovery)
+                     recovery, dropped: list[str], earlier_claims: list[ReviewIssue] | None = None) -> ReviewVerdict:
+        payload = self._review_payload(request, conversation, understanding, evidence, written.output, whole_shop)
+        review_request = self._review.request(payload, skills)
+        claims = payload["automatic_checks"]["listing_claims"] if self._claim_check else []
+        if earlier_claims is not None:
+            reviewed = await self._review.run(review_request, written.provenance, recovery)
+            text = fold_text(written.output.answer)
+            carried = [issue for issue in earlier_claims if fold_text(issue.quote) in text]
+            verdict = reviewed.output.model_copy(update={"issues": [*reviewed.output.issues, *carried]})
+            return self._finish_verdict(verdict, understanding, evidence, written, reviewed, dropped)
+        if claims:
+            # ตรวจคำอ้างต่อประกาศพร้อมผู้ตรวจหลัก จึงไม่เพิ่มเวลารอ
+            reviewed, checked = await asyncio.gather(
+                self._review.run(review_request, written.provenance, recovery),
+                self._claims.run(self._claims.request(claims), written.provenance))
+        else:
+            reviewed, checked = await self._review.run(review_request, written.provenance, recovery), None
         verdict: ReviewVerdict = reviewed.output
+        if checked is not None:
+            verdict = verdict.model_copy(update={"issues": [*verdict.issues,
+                                                            *_claim_issues(checked.output, written.output.answer)]})
+        return self._finish_verdict(verdict, understanding, evidence, written, reviewed, dropped)
+
+    @staticmethod
+    def _finish_verdict(verdict: ReviewVerdict, understanding, evidence, written: StepResult, reviewed: StepResult,
+                        dropped: list[str]) -> ReviewVerdict:
         # คำถามที่ผู้ตรวจไม่ได้คืนผลมานับว่ายังไม่ได้ตอบ (code review 2026-12-01: coverage สั้นกว่าจำนวนคำถาม
         # เคยทำให้ร่างที่ตอบไม่ครบถูกเผยแพร่) เทียบด้วยข้อความคำถาม ไม่ใช่ตำแหน่ง เพราะผู้ตรวจอาจข้ามข้อกลาง
         # schema ของผู้ตรวจผูก question เป็น enum ของคำถามใน turn ข้อความจึงตรงกันเสมอ
