@@ -20,7 +20,7 @@ from app.application.services.conversation_context import ContextLimits
 from app.core.exceptions import AllLLMProvidersExhaustedException, DatabaseException
 from app.domain.entities.item import Item
 from app.domain.entities.search_source import SearchOutcome
-from app.domain.entities.turn import AnswerDraft, ReviewIssue, ReviewVerdict, TurnUnderstanding
+from app.domain.entities.turn import AnswerDraft, QuestionCoverage, ReviewIssue, ReviewVerdict, TurnUnderstanding
 from app.domain.exceptions import GuidanceGenerationError
 from app.domain.interfaces.chat_diagnostics import record_diagnostic
 
@@ -119,7 +119,8 @@ class ChatHarness:
                         **({"fits_by_period": fits} if (fits := evidence.fits_by_period()) is not None else {})}
                        if budget else None),
             "rental_length": (understanding.rental_length.model_dump() if understanding.rental_length else None),
-            "catalog": {"is_whole_shop": whole_shop, "items": evidence.item_records()},
+            "catalog": {"is_whole_shop": whole_shop, "unavailable": evidence.catalog_unavailable,
+                        "items": evidence.item_records()},
             "app_articles": evidence.article_records(),
             "topics_without_approved_answer": evidence.unapproved_topics,
             "web": evidence.web_payload(),
@@ -141,7 +142,8 @@ class ChatHarness:
                 "knowledge_ids": draft.knowledge_ids, "search_ids": draft.search_ids,
                 "suggested_replies": draft.suggested_replies,
             },
-            "evidence": {"catalog_is_whole_shop": whole_shop, "catalog": evidence.item_records(),
+            "evidence": {"catalog_is_whole_shop": whole_shop, "catalog_unavailable": evidence.catalog_unavailable,
+                         "catalog": evidence.item_records(),
                          "app_articles": evidence.article_records(),
                          "topics_without_approved_answer": evidence.unapproved_topics,
                          "web": evidence.web_payload()},
@@ -203,8 +205,9 @@ class ChatHarness:
                                                               understanding.rental_length),
                                 budget=understanding.budget, search=search,
                                 filter_units=budget_units(view, understanding.budget),
-                                length=understanding.rental_length)
-        whole_shop = len(view) == len(snapshot)
+                                length=understanding.rental_length, catalog_unavailable=not available)
+        # คลังอ่านไม่ได้ รายการว่างไม่ใช่ทั้งร้าน มิฉะนั้นผู้เขียนจะตอบว่าร้านไม่มีของ
+        whole_shop = available and len(view) == len(snapshot)
         draft = await self._write_and_review(request, conversation, understanding, evidence, whole_shop)
         fresh = await self._check_freshness(knowledge, draft, evidence)
         return assemble(session_id=request.session_id or uuid4().hex, understanding=understanding, draft=draft,
@@ -256,6 +259,14 @@ class ChatHarness:
             self._review_payload(request, conversation, understanding, evidence, written.output, whole_shop), skills)
         reviewed = await self._review.run(review_request, written.provenance, recovery)
         verdict: ReviewVerdict = reviewed.output
+        # คำถามที่ผู้ตรวจไม่ได้คืนผลมานับว่ายังไม่ได้ตอบ (code review 2026-12-01: coverage สั้นกว่าจำนวนคำถาม
+        # เคยทำให้ร่างที่ตอบไม่ครบถูกเผยแพร่) เทียบด้วยข้อความคำถาม ไม่ใช่ตำแหน่ง เพราะผู้ตรวจอาจข้ามข้อกลาง
+        # schema ของผู้ตรวจผูก question เป็น enum ของคำถามใน turn ข้อความจึงตรงกันเสมอ
+        covered = {entry.question for entry in verdict.coverage}
+        missing = [question for question in understanding.questions if question not in covered]
+        if missing:
+            verdict = verdict.model_copy(update={"coverage": [
+                *verdict.coverage, *(QuestionCoverage(question=question, answered=False) for question in missing)]})
         if dropped:
             # การ์ดที่ผู้เขียนเลือกแต่ไม่เอ่ยชื่อถูกตัดไปแล้ว ผู้ตรวจไม่เห็น จึงต้องแจ้งรอบแก้เองแทนการตัดเงียบ ๆ
             # (live 2026-12-01: "เริ่มทำ YouTube ต้องเช่าอะไร" ได้คำตอบที่ไม่มีสินค้าหรือการ์ดเลย)

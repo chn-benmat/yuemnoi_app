@@ -5,6 +5,7 @@ import pytest
 
 from app.core.exceptions import AllLLMProvidersExhaustedException
 from app.domain.entities.search_source import SearchOutcome, SearchSource
+from app.domain.entities.turn import QuestionCoverage, ReviewVerdict
 from app.domain.exceptions import GuidanceGenerationError
 from tests.fakes.fake_llm import FakeLLM
 from tests.fakes.fake_search import FakeSearch
@@ -36,7 +37,9 @@ async def test_clean_review_publishes_first_draft_with_full_client_contract():
 
 
 async def test_writer_sees_whole_shop_across_categories_and_every_question():
-    llm = FakeLLM([understanding(questions=("มีกล้องไหม", "ราคาเท่าไร")), draft(), verdict()])
+    covered = ReviewVerdict(coverage=[QuestionCoverage(question=q, answered=True) for q in ("มีกล้องไหม", "ราคาเท่าไร")],
+                            issues=[])
+    llm = FakeLLM([understanding(questions=("มีกล้องไหม", "ราคาเท่าไร")), draft(), covered])
     await make_harness(llm).execute(make_request())
     payload = _payload(llm, 1)
     # คลังเล็กส่งทั้งร้าน ผู้เขียนจึงเสนอมือถือ (คนละหมวด) แทนกล้องที่ไม่มีได้
@@ -199,6 +202,48 @@ async def test_catalog_outage_fails_catalog_turns_but_not_app_questions():
     with pytest.raises(GuidanceGenerationError) as error:
         await make_harness(llm, MemoryItems([], fail=True)).execute(make_request())
     assert error.value.code == "catalog_unavailable"
+
+
+async def test_catalog_outage_is_not_shown_as_an_empty_shop():
+    # code review 2026-12-01: คลังอ่านไม่ได้แต่ผู้เขียนเห็น is_whole_shop=true กับรายการว่าง จึงอาจตอบว่าร้านไม่มีของ
+    llm = FakeLLM([understanding(tasks=("app_help",), wanted=None), draft("คืนช้ามีค่าปรับตามประกาศ"), verdict()])
+    await make_harness(llm, MemoryItems([], fail=True)).execute(make_request("คืนช้าโดนปรับไหม"))
+    assert _payload(llm, 1)["catalog"] == {"is_whole_shop": False, "unavailable": True, "items": []}
+    assert _payload(llm, 2)["evidence"]["catalog_unavailable"] is True
+    # คลังอ่านได้ตามปกติ ธงนี้ต้องเป็น false
+    llm = FakeLLM([understanding(), draft(), verdict()])
+    await make_harness(llm).execute(make_request())
+    assert _payload(llm, 1)["catalog"]["unavailable"] is False
+
+
+async def test_questions_the_reviewer_leaves_out_count_as_unanswered():
+    # code review 2026-12-01: ผู้ตรวจคืน coverage สั้นกว่าจำนวนคำถาม ร่างที่ตอบไม่ครบเคยถูกเผยแพร่โดยไม่เข้ารอบแก้
+    questions = ("มีลำโพงไหม", "จ่ายเงินยังไง", "คืนช้าโดนปรับเท่าไหร่")
+
+    def covering(*answered: str) -> ReviewVerdict:
+        return ReviewVerdict(coverage=[QuestionCoverage(question=q, answered=True) for q in answered], issues=[])
+
+    # ผู้ตรวจข้ามข้อกลาง: ต้องแจ้งรอบแก้ว่าข้อ 2 ยังไม่ได้ตอบ ไม่ใช่ข้อท้าย (code review รอบ 2)
+    llm = FakeLLM([understanding(questions=questions), draft("ร่างแรก"), covering(questions[0], questions[2]),
+                   draft("ร่างที่ตอบครบ"), covering(*questions)])
+    response = await make_harness(llm).execute(make_request())
+    assert _stages(llm) == ["planning", "evidence", "review", "repair", "review"]
+    assert _payload(llm, 3)["review_feedback"]["unanswered_questions"] == ["จ่ายเงินยังไง"]
+    assert response.response == "ร่างที่ตอบครบ"
+    # รอบแก้ตอบได้น้อยกว่าร่างแรก ต้องเผยแพร่ร่างแรก
+    llm = FakeLLM([understanding(questions=questions), draft("ร่างแรก"), covering(questions[0], questions[2]),
+                   draft("ร่างที่แย่ลง"), covering(questions[0])])
+    assert (await make_harness(llm).execute(make_request())).response == "ร่างแรก"
+
+
+def test_review_schema_binds_coverage_to_the_turn_questions():
+    from pydantic import ValidationError
+    from app.application.harness.steps import ReviewStep
+    schema = ReviewStep.schema(("มีลำโพงไหม", "จ่ายเงินยังไง"))
+    with pytest.raises(ValidationError):
+        schema.model_validate({"coverage": [{"question": "คำถามที่แต่งขึ้น", "answered": True}], "issues": []})
+    assert schema.model_validate({"coverage": [], "issues": []}).needs_repair is False
+    assert ReviewStep.schema(()) is ReviewVerdict
 
 
 async def test_card_item_changed_while_writing_is_not_published():

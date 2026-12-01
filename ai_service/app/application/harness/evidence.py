@@ -79,6 +79,8 @@ class TurnEvidence:
     search: SearchOutcome | None = None
     filter_units: list[str] = field(default_factory=list)
     length: RentalLength | None = None
+    # คลังอ่านไม่ได้ใน turn นี้ รายการว่างจึงไม่ได้แปลว่าร้านไม่มีของ
+    catalog_unavailable: bool = False
 
     def _money(self, value: float) -> str:
         amount = format(Decimal(str(value)).normalize(), self.presentation["amount_format"])
