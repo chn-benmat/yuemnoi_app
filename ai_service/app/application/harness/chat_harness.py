@@ -30,18 +30,23 @@ _TASK_SKILLS = {"catalog": "catalog", "app_help": "app_help", "web_research": "w
 _REPAIR_CALLS = 2
 # ชื่อสินค้าต่อหมวดที่ขั้นเข้าใจคำถามเห็น พอให้รู้ว่าหมวดมีของชนิดใด โดยไม่ส่งรายละเอียดทั้งร้าน
 _OVERVIEW_NAMES_PER_CATEGORY = 8
-# น้ำหนักใช้เทียบร่างแรกกับร่างที่แก้ (ทั้งสองไม่มีปัญหาที่ปัดตก): ไม่ตอบคำถาม/ไม่มีทางเลือกหนักกว่าเรื่องรูปแบบ
-_ISSUE_WEIGHTS = {"wrong_fact": 100, "invented_policy": 100, "unanswered_question": 5, "missing_alternatives": 5,
-                  "irrelevant_item": 2, "voice": 1, "unclear": 1}
-_UNANSWERED_WEIGHT = 5
-# การ์ดที่ถูกตัดเพราะข้อความไม่เอ่ยชื่อ = คำแนะนำหายไปจากคำตอบ จึงหนักเท่าการไม่ตอบคำถาม
+# ใช้เทียบร่างแรกกับร่างที่แก้ทีละชั้น: ปัญหาที่ปัดตก > เนื้อหาที่ขาด (ไม่ตอบคำถาม/ไม่มีทางเลือก) > เรื่องรูปแบบ
+# ไม่รวมเป็นคะแนนเดียว เพราะปัญหารูปแบบหลายข้อจะหนักกว่าคำถามที่ไม่ได้ตอบได้ (code review 2026-12-01)
+_MISSING_CONTENT_ISSUES = frozenset({"unanswered_question", "missing_alternatives"})
+_MINOR_WEIGHTS = {"irrelevant_item": 2, "voice": 1, "unclear": 1}
+# การ์ดที่ถูกตัดเพราะข้อความไม่เอ่ยชื่อ = คำแนะนำหายไปจากคำตอบ จึงนับเป็นเนื้อหาที่ขาดเท่าการไม่ตอบคำถาม
 _UNNAMED_CARDS_PROBLEM = "Listings were chosen as cards but the reply never names them, so their cards were removed: "
 
 
-def _severity(verdict: ReviewVerdict) -> int:
-    score = sum(_ISSUE_WEIGHTS[issue.kind] for issue in verdict.issues)
-    score += sum(_UNANSWERED_WEIGHT for issue in verdict.issues if issue.problem.startswith(_UNNAMED_CARDS_PROBLEM))
-    return score + _UNANSWERED_WEIGHT * sum(not entry.answered for entry in verdict.coverage)
+def _severity(verdict: ReviewVerdict) -> tuple[int, int, int]:
+    missing = sum(not entry.answered for entry in verdict.coverage)
+    minor = 0
+    for issue in verdict.issues:
+        if issue.kind in _MISSING_CONTENT_ISSUES or issue.problem.startswith(_UNNAMED_CARDS_PROBLEM):
+            missing += 1
+        else:
+            minor += _MINOR_WEIGHTS.get(issue.kind, 0)
+    return len(verdict.blocking), missing, minor
 
 
 def _unnamed_cards_issue(names: list[str]) -> ReviewIssue:
@@ -147,7 +152,8 @@ class ChatHarness:
                 # ประโยคที่พูดถึงสินค้าแต่ละชิ้นคู่กับคำอธิบายในประกาศ ให้ผู้ตรวจจับสเปก/สภาพที่ประกาศไม่ได้ระบุหรือขัดกัน
                 "listing_claims": listing_claims(draft.answer, [
                     {"name": names[pick.item_id], "description": items[pick.item_id].description,
-                     "damage_terms": items[pick.item_id].damage_terms} for pick in draft.items]),
+                     "damage_terms": items[pick.item_id].damage_terms} for pick in draft.items],
+                    catalog_names=list(names.values())),
                 # ผู้ใช้ไม่ได้บอกว่างบเป็นต่อชั่วโมงหรือต่อวัน ร่างที่ระบุช่วงเวลาเองถือว่าเดา
                 "budget_period_stated_by_user": (None if understanding.budget is None
                                                  else evidence.budget_basis() != "period_unknown")},
@@ -289,6 +295,21 @@ class ChatHarness:
         names = {item.id: item.name for item in evidence.items}
         kept = [pick for pick in draft.items
                 if mentions(answer, names[pick.item_id], [name for key, name in names.items() if key != pick.item_id])]
+        if draft.items and not kept:
+            # live 2026-12-01 (budget-02, qa-02): ข้อความเขียน "ตัวเลือกต่อไปนี้" แล้วใส่สินค้าไว้แค่ในการ์ด
+            # การตัดการ์ดทั้งหมดทำให้คำตอบค้างที่ "ต่อไปนี้" และรอบแก้ก็เขียนแบบเดิมซ้ำ จึงเติมรายชื่อพร้อมเหตุผล
+            # ที่ผู้เขียนให้ไว้ลงข้อความแทน ผู้ตรวจยังเห็นรายการนี้และติได้ถ้าไม่เกี่ยวกับคำขอ
+            # (ข้อความที่เอ่ยชื่อบางชิ้นแล้ว ยังตัดการ์ดที่ไม่ถูกเอ่ยถึงตามเดิม เพราะการ์ดนั้นไม่เกี่ยวกับข้อความ)
+            lines = []
+            for pick in draft.items:
+                name = names[pick.item_id]
+                reason = clean_user_text(pick.reason, ids, evidence.article_ids)
+                # live 2026-12-01: เหตุผลมักขึ้นต้นด้วยชื่อสินค้าซ้ำ ("**ไฟ ...** – ไฟ ... ใช้งานได้ปกติ")
+                if reason.casefold().startswith(name.casefold()):
+                    reason = reason[len(name):].strip(" -–:,")
+                lines.append(f"- **{name}**" + (f" – {reason}" if reason else ""))
+            answer = answer + "\n" + "\n".join(lines)
+            kept = list(draft.items)
         dropped = [names[pick.item_id] for pick in draft.items if pick not in kept]
         cleaned = draft.model_copy(update={"answer": answer, "suggested_replies": replies, "items": kept})
         return StepResult(cleaned, written.provenance), dropped

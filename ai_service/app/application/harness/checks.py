@@ -54,6 +54,14 @@ def strip_internal_references(text: str) -> str:
 # วรรคตอนแบบ fullwidth (เช่น "；") หลุดมาจากโมเดลได้ แปลงเป็นตัวปกติเพื่อให้อ่านเป็นภาษาไทยได้ตามปกติ
 _FULLWIDTH = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
 _SPACES = {0x00A0: " ", 0x202F: " ", 0x2007: " ", 0x200B: None}
+# วรรคตอนจีน/ญี่ปุ่น (U+3000-3002) ไม่อยู่ทั้งในช่วง fullwidth และช่วงอักษรที่ validator ปฏิเสธ จึงเคยหลุดถึงผู้ใช้
+# ภาษาไทยคั่นประโยคด้วยช่องว่าง "。" จึงแปลงเป็นช่องว่าง ส่วน "、" แปลงเป็นจุลภาค
+_CJK_PUNCTUATION = {0x3000: " ", 0x3001: ", ", 0x3002: " "}
+_NORMALIZE = {**_FULLWIDTH, **_SPACES, **_CJK_PUNCTUATION}
+
+
+def _normalize(text: str) -> str:
+    return (text or "").translate(_NORMALIZE)
 
 
 # ชื่อฟิลด์ของ schema ที่ผู้เขียนเผลอคัดลอกลงข้อความ เช่น (match=alternative, reason="...")
@@ -65,6 +73,8 @@ _MATCH_LABEL = re.compile(r"\s*[(\[]\s*(?:alternative|exact)\s*[)\]]")
 
 
 _EMPTY_GROUP = re.compile(r"\s*[(\[]\s*[,;:]?\s*[)\]]")
+# คำที่โมเดลใช้นำหน้ารหัสสินค้าภายใน เช่น "(id 345)" "(รหัสสินค้า 345)" "(รายการ 345)" "(item 345)"
+_ITEM_ID_LABEL = r"(?:(?i:id|item(?:[ _]?id)?)|ไอดี|รหัส(?:สินค้า)?|รายการ(?:ที่)?|สินค้า(?:ที่)?)"
 
 
 def _strip_identifier(text: str, identifier: str, *, labels: str) -> str:
@@ -73,10 +83,12 @@ def _strip_identifier(text: str, identifier: str, *, labels: str) -> str:
     วงเล็บที่ว่างหลังลบจึงถูกลบตาม ไม่ลบทั้งวงเล็บตั้งแต่แรก เพราะในวงเล็บอาจมีข้อเท็จจริงที่ผู้ใช้ถาม
     """
     token = re.escape(identifier)
-    text = re.sub(r"[ \t]*(?:" + labels + r")?[ \t]*[:#]?[ \t]*(?<![\w.])" + token + r"(?![\w.])[ \t]*[,;]?",
-                  " ", text)
-    # คำนำหน้าที่ไม่มีรหัสต่อท้ายแล้วและอยู่ลำพังในวงเล็บ เช่น "(ดูบทความ )" ถือเป็นวงเล็บว่าง
-    text = re.sub(r"([(\[])\s*(?:" + labels + r")\s*([)\]])", r"\1\2", text)
+    text, removed = re.subn(
+        r"[ \t]*(?:" + labels + r")?[ \t]*[:#]?[ \t]*(?<![\w.])" + token + r"(?![\w.])[ \t]*[,;]?", " ", text)
+    if removed:
+        # คำนำหน้าที่ไม่มีรหัสต่อท้ายแล้วและอยู่ลำพังในวงเล็บ เช่น "(ดูบทความ )" ถือเป็นวงเล็บว่าง
+        # ทำเฉพาะเมื่อลบรหัสนี้ไปจริง ข้อความอย่าง "(ดู)" ที่ไม่เคยมีรหัสจึงอยู่ครบ
+        text = re.sub(r"([(\[])\s*(?:" + labels + r")\s*([)\]])", r"\1\2", text)
     text = _EMPTY_GROUP.sub("", text)
     # วงเล็บที่เหลือเนื้อหาให้ชิดขอบวงเล็บตามปกติ
     return re.sub(r"([(\[])[ \t]+", r"\1", text)
@@ -85,13 +97,14 @@ def _strip_identifier(text: str, identifier: str, *, labels: str) -> str:
 def clean_user_text(text: str, item_ids=(), article_ids=()) -> str:
     """แก้รูปแบบที่แก้เองได้แทนการปฏิเสธร่าง: รหัสภายใน ชื่อฟิลด์ schema รหัสแหล่งเว็บ คำลงท้ายระบุเพศ วรรคตอน fullwidth"""
     # ช่องว่างพิเศษ (non-breaking/narrow) ทำให้ pattern ที่จับช่องว่างปกติพลาดจนเหลือเศษ เช่น "(ดูบทความ  )"
-    text = (text or "").translate(_FULLWIDTH).translate(_SPACES)
+    text = _normalize(text)
     text = _SCHEMA_GROUP.sub("", text)
     text = _SCHEMA_PAIR.sub("", text)
     text = _MATCH_LABEL.sub("", text)
     for item_id in item_ids:
-        # รหัสสินค้าเป็นตัวเลขที่ซ้ำกับราคาได้ จึงลบเฉพาะเมื่อมีคำว่า id/รหัส กำกับในวงเล็บ
-        text = re.sub(r"\s*[(\[]\s*(?:id|ID|Id|รหัส(?:สินค้า)?)\s*[:#]?\s*" + re.escape(item_id) + r"\s*[)\]]", "", text)
+        # รหัสสินค้าเป็นตัวเลขที่ซ้ำกับราคาได้ จึงลบเฉพาะเมื่อมีคำกำกับในวงเล็บและเป็นรหัสสินค้าจริงของ turn
+        # (live 2026-12-01: โมเดลเขียน "(รายการ 345)" นอกจาก "(id 345)")
+        text = re.sub(r"\s*[(\[]\s*" + _ITEM_ID_LABEL + r"\s*[:#]?\s*" + re.escape(item_id) + r"\s*[)\]]", "", text)
     for article_id in article_ids:
         text = _strip_identifier(text, article_id, labels="ดูบทความ|ตามบทความ|บทความ|อ้างอิง|ตาม|ดู")
     return strip_internal_references(_GENDERED_PARTICLE.sub("", text))
@@ -114,41 +127,83 @@ def mentions(text: str, name: str, others=()) -> bool:
     นับเมื่อมีชื่อเต็ม, ส่วนต้นของชื่อที่ยาวพอ หรือคำยี่ห้อ/รุ่น (มีอักษรละตินหรือตัวเลข) โดยส่วนต้นและคำนั้น
     ต้องไม่ใช่ของสินค้าชิ้นอื่นใน turn เดียวกัน คำไทยทั่วไปในชื่อ (เช่น "พร้อมใช้งาน") จึงไม่นับ
     """
-    text, name = (text or "").casefold(), (name or "").casefold().strip()
+    name = _fold(name)
+    other_names = [other for other in (_fold(entry) for entry in others) if other and other != name]
+    return _mention_at(_fold(text), name, other_names) is not None
+
+
+def _fold(text: str) -> str:
+    # ชื่อในคลังอาจมีช่องว่างพิเศษ/zero-width ที่ clean_user_text ลบจากคำตอบไปแล้ว จึงต้องแปลงแบบเดียวกันก่อนเทียบ
+    return _normalize(text).casefold().strip()
+
+
+def _mention_at(text: str, name: str, other_names: list[str]) -> int | None:
+    """ตำแหน่งแรกที่ข้อความ (ผ่าน _fold แล้ว) เอ่ยถึงสินค้าชิ้นนี้ ตามกติกาของ mentions"""
     if not name:
-        return False
+        return None
     if name in text:
-        return True
-    other_names = [other.casefold().strip() for other in others if other and other.casefold().strip() != name]
+        return text.index(name)
     for size in range(len(name) - 1, _NAME_PREFIX_CHARACTERS - 1, -1):
         prefix = name[:size].rstrip()
         if (len(prefix) >= _NAME_PREFIX_CHARACTERS and prefix in text
                 and not any(other.startswith(prefix) for other in other_names)):
-            return True
-    return any(len(word) >= _NAME_WORD_CHARACTERS and re.search(r"[a-z0-9]", word) and word in text
-               and not any(word in other.split() for other in other_names)
-               for word in name.split())
+            return text.index(prefix)
+    positions = [text.index(word) for word in name.split()
+                 if len(word) >= _NAME_WORD_CHARACTERS and re.search(r"[a-z0-9]", word) and word in text
+                 and not any(word in other.split() for other in other_names)]
+    return min(positions) if positions else None
 
 
 # แบ่งคำตอบเป็นข้อความย่อยตามบรรทัด หัวข้อย่อย และจุดจบประโยค เพื่อจับว่าข้อความไหนพูดถึงสินค้าชิ้นใด
 _STATEMENT_SPLIT = re.compile(r"\n+|(?<=[.!?])\s+|\s+[-•]\s+|\s+–\s+(?=\*\*)")
 
 
-def listing_claims(text: str, listings: list[dict]) -> list[dict]:
+def _parts_by_listing(statement: str, folded_names: dict[str, str]) -> list[tuple[str, str]]:
+    """ตัดข้อความย่อยตามตำแหน่งที่เอ่ยชื่อสินค้าแต่ละชิ้น
+
+    ภาษาไทยคั่นประโยคด้วยช่องว่าง ย่อหน้าเดียวจึงพูดถึงหลายชิ้นได้ ("เต็นท์ A นอนได้ 4 คน ส่วนเต็นท์ B ...")
+    แต่ละชิ้นจึงได้เฉพาะข้อความตั้งแต่ชื่อของมันจนถึงชื่อถัดไป ไม่ใช่ทั้งย่อหน้า
+    """
+    folded = _fold(statement)
+    # ตำแหน่งนับใน folded ถ้าความยาวต่างจากต้นฉบับ (อักขระที่ถูกแปลง) ให้ตัดจาก folded แทน
+    source = statement.strip() if len(folded) == len(statement.strip()) else folded
+    found = []
+    for name, folded_name in folded_names.items():
+        others = [other for other in folded_names.values() if other != folded_name]
+        position = _mention_at(folded, folded_name, others)
+        if position is not None:
+            found.append((position, name))
+    starts = sorted({position for position, _ in found})
+    parts = []
+    for position, name in found:
+        index = starts.index(position)
+        begin = 0 if index == 0 else position
+        end = starts[index + 1] if index + 1 < len(starts) else len(source)
+        parts.append((name, source[begin:end].strip(" -•*")))
+    return parts
+
+
+def listing_claims(text: str, listings: list[dict], catalog_names=()) -> list[dict]:
     """ประโยคในคำตอบที่พูดถึงสินค้าแต่ละชิ้น จับคู่กับสิ่งที่ประกาศระบุจริง ให้ผู้ตรวจเทียบทีละชิ้น
 
     เป็นการเทียบชื่อสินค้าแบบสตริงเพื่อจัดหลักฐาน ผู้ตรวจอิสระเป็นผู้ตัดสินว่าคำอ้างขัดกับประกาศหรือไม่
     listings: [{"name", "description", "damage_terms"}] ของสินค้าที่ร่างแนะนำ
+    catalog_names: ชื่อสินค้าทุกชิ้นที่ผู้เขียนเห็น ใช้กันไม่ให้ประโยคของชิ้นที่ไม่ได้เลือกแต่ชื่อขึ้นต้นเหมือนกัน
+    ถูกนับเป็นคำอ้างของชิ้นที่เลือก (กติกาเดียวกับการเก็บการ์ดใน harness)
     """
     statements = [part.strip(" -•*") for part in _STATEMENT_SPLIT.split(text or "") if part.strip(" -•*")]
-    names = [listing["name"] for listing in listings]
+    names = list(dict.fromkeys([*(listing["name"] for listing in listings), *catalog_names]))
+    folded_names = {name: _fold(name) for name in names}
+    about: dict[str, list[str]] = {listing["name"]: [] for listing in listings}
+    for statement in statements:
+        for name, part in _parts_by_listing(statement, folded_names):
+            if name in about and part:
+                about[name].append(part)
     claims = []
     for listing in listings:
-        others = [name for name in names if name != listing["name"]]
-        about = [statement for statement in statements if mentions(statement, listing["name"], others)]
-        if about:
+        if about[listing["name"]]:
             claims.append({"listing": listing["name"], "listing_says": listing["description"],
-                           "damage_terms": listing["damage_terms"], "reply_says": about})
+                           "damage_terms": listing["damage_terms"], "reply_says": about[listing["name"]]})
     return claims
 
 

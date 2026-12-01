@@ -4,8 +4,8 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from app.application.harness.checks import (check_user_text, clean_user_text, mentions, strip_internal_references,
-                                            unverified_amounts)
+from app.application.harness.checks import (check_user_text, clean_user_text, listing_claims, mentions,
+                                            strip_internal_references, unverified_amounts)
 from app.application.harness.steps import AnswerStep, UnderstandStep
 from app.domain.entities.turn import ReviewVerdict
 from app.infrastructure.llm.provider_client import native_schema
@@ -55,6 +55,9 @@ def test_gendered_particles_and_web_codes_are_cleaned_instead_of_rejected(text, 
 @pytest.mark.parametrize("text, cleaned", [
     ("**เต็นท์** (id 345) มีในคลัง", "**เต็นท์** มีในคลัง"), ("รุ่นนี้ [ID: 345] ว่าง", "รุ่นนี้ ว่าง"),
     ("(รหัสสินค้า 345) พร้อมเช่า", "พร้อมเช่า"), ("ราคา 345 บาท", "ราคา 345 บาท"),
+    # live 2026-12-01 (mixed-03): "(รายการ 345)" หลุดถึงผู้ใช้
+    ("มี **เต็นท์** (รายการ 345) ให้เช่า", "มี **เต็นท์** ให้เช่า"), ("**เต็นท์** (Item ID: 345) ว่าง", "**เต็นท์** ว่าง"),
+    ("ดูข้อ (รายการ 3) ด้านล่าง", "ดูข้อ (รายการ 3) ด้านล่าง"),
     ("ISO สูง；ภาพสว่าง", "ISO สูง;ภาพสว่าง")])
 def test_item_ids_and_fullwidth_punctuation_are_cleaned(text, cleaned):
     assert clean_user_text(text, ("345",)) == cleaned
@@ -85,6 +88,18 @@ def test_article_id_cleanup_keeps_the_facts_in_the_same_parentheses():
     # code review 2026-12-01: เดิมลบทั้งวงเล็บ ค่าปรับที่ผู้ใช้ถามจึงหายไปด้วย
     text = "ค่าปรับคืนช้า (ตาม policy.late_return คิดวันละ 100 บาท) จ่ายเมื่อคืน"
     assert clean_user_text(text, (), ("policy.late_return",)) == "ค่าปรับคืนช้า (คิดวันละ 100 บาท) จ่ายเมื่อคืน"
+
+
+def test_cjk_punctuation_is_converted_to_thai_spacing():
+    # live 2026-12-01: "、" และ "。" ไม่ถูกทั้งปฏิเสธและแปลง จึงหลุดถึงผู้ใช้
+    text = "เต็นท์นี้เหมาะกับครอบครัว。ราคา 300 บาท、มัดจำ 500 บาท。"
+    assert clean_user_text(text) == "เต็นท์นี้เหมาะกับครอบครัว ราคา 300 บาท, มัดจำ 500 บาท"
+
+
+def test_label_in_parentheses_stays_when_no_article_id_was_removed():
+    # code review 2026-12-01: "(ดู)" ถูกลบทุกครั้งที่ turn มีบทความ แม้ไม่เคยมีรหัสอยู่ตรงนั้น
+    text = "กดปุ่มรายละเอียด (ดู) ที่มุมขวา"
+    assert clean_user_text(text, (), ("payment.methods",)) == text
 
 
 @pytest.mark.parametrize("text", ["ค่ะ", "ครับ (id a)"])
@@ -171,6 +186,31 @@ _SHOP = ["กระเป๋าเดินทางแบบมีล้อเ�
 ])
 def test_mentions_uses_unshared_prefixes_and_brand_words_only(text, name, expected):
     assert mentions(text, name, [other for other in _SHOP if other != name]) is expected
+
+
+def test_mentions_ignores_zero_width_and_no_break_spaces_in_catalog_names():
+    # clean_user_text ลบอักขระเหล่านี้จากคำตอบแล้ว ชื่อในคลังจึงต้องถูกแปลงแบบเดียวกันก่อนเทียบ
+    assert mentions("แนะนำ **เต็นท์โดม 4 คน**", "เต็นท์​โดม 4 คน")
+    assert mentions("แนะนำ **ชุดรวมเครื่องเสียง พร้อมใช้งาน**", "ชุดรวมเครื่องเสียง พร้อมใช้งาน")
+
+
+def _listing(name):
+    return {"name": name, "description": f"ประกาศของ {name}", "damage_terms": ""}
+
+
+def test_listing_claims_split_one_thai_paragraph_by_listing_name():
+    # ภาษาไทยคั่นประโยคด้วยช่องว่าง ย่อหน้าเดียวที่พูดถึงสองชิ้นต้องไม่ผูกคำอ้างของชิ้นหนึ่งกับอีกชิ้น
+    text = "**เต็นท์ A** นอนได้ 4 คน ส่วน **เต็นท์ B** เหมาะกับ 2 คน"
+    claims = {claim["listing"]: claim["reply_says"] for claim in
+              listing_claims(text, [_listing("เต็นท์ A"), _listing("เต็นท์ B")])}
+    assert claims == {"เต็นท์ A": ["เต็นท์ A** นอนได้ 4 คน ส่วน"], "เต็นท์ B": ["เต็นท์ B** เหมาะกับ 2 คน"]}
+
+
+def test_listing_claims_skip_statements_about_unpicked_listings_with_the_same_prefix():
+    text = "- **กระเป๋าเดินทาง 28 นิ้ว** มีล้อ 4 ล้อ\n- **กระเป๋าเดินทาง 24 นิ้ว** น้ำหนักเบา"
+    [claim] = listing_claims(text, [_listing("กระเป๋าเดินทาง 24 นิ้ว")],
+                             catalog_names=["กระเป๋าเดินทาง 24 นิ้ว", "กระเป๋าเดินทาง 28 นิ้ว"])
+    assert claim["reply_says"] == ["กระเป๋าเดินทาง 24 นิ้ว** น้ำหนักเบา"]
 
 
 def test_understand_schema_binds_rental_length_unit_and_forces_null_without_units():
