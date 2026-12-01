@@ -1,15 +1,15 @@
 {
   "schema_version": "2",
   "version": "2026-12-01-chat-harness",
-  "status": "approved",
-  "production_enabled": true,
+  "status": "draft",
+  "production_enabled": false,
   "approval": {
-    "approved_by": "user",
-    "approved_at": "2026-12-01T11:53:22+07:00",
-    "authorization": "PENDING OWNER APPROVAL: drafted on 2026-12-01 by the implementing agent for the chat harness rewrite (owner asked to rewrite the AI so it answers exactly what users ask and offers near items when the requested item is missing; owner chose review option 1: block only wrong facts and invented policy). Loads only when AI_ALLOW_DRAFT_DOCUMENTS=true until approved. APPROVED 2026-12-01 by the owner (\"Approve all\" in the Claude Code session) after live checks of the chat harness: 41 live turns in 4 runs, final run 9/9 answered with no errors; known minor gaps reported to the owner (one unsupported camera claim, one off-scope suggested reply).",
-    "content_sha256": "55e34ed131cefe4ed1cab3b1810960f963a7225c2148be3cc0574d69428c6ac9"
+    "approved_by": null,
+    "approved_at": null,
+    "authorization": "PENDING OWNER APPROVAL: drafted on 2026-12-01 by the implementing agent for the chat harness rewrite (owner asked to rewrite the AI so it answers exactly what users ask and offers near items when the requested item is missing; owner chose review option 1: block only wrong facts and invented policy). Loads only when AI_ALLOW_DRAFT_DOCUMENTS=true until approved. APPROVED 2026-12-01 by the owner (\"Approve all\" in the Claude Code session) after live checks of the chat harness: 41 live turns in 4 runs, final run 9/9 answered with no errors; known minor gaps reported to the owner (one unsupported camera claim, one off-scope suggested reply). UPDATED 2026-12-01 (pending owner approval) after the 45-case live eval: no invented reasons for rules.",
+    "content_sha256": null
   },
   "skill_id": "app_help",
-  "instruction": "App help task: answer questions about how Yuemnoi works and its rules only from app_articles. Answer the exact question first in one or two sentences, then give only the steps or conditions the user needs, in the articles' terms. Do not paste whole articles or unrelated parts. Put the IDs of the articles you used in knowledge_ids. When the articles do not cover the question, or it matches topics_without_approved_answer, say that the app information does not confirm it and point to the contact or support route the articles describe. Never state a deposit, refund, cancellation, fee, delivery or account rule that the articles do not state.",
+  "instruction": "App help task: answer questions about how Yuemnoi works and its rules only from app_articles. Answer the exact question first in one or two sentences, then give only the steps or conditions the user needs, in the articles' terms. Do not paste whole articles or unrelated parts. Put the IDs of the articles you used in knowledge_ids. When the articles do not cover the question, or it matches topics_without_approved_answer, say that the app information does not confirm it and point to the contact or support route the articles describe. Never state a deposit, refund, cancellation, fee, delivery or account rule that the articles do not state.\n- Give a rule's reason only when app_articles state it; otherwise state the rule without a reason.",
   "review_criteria": "App rules, steps, fees, deposits, refunds and timelines in the reply must appear in app_articles; a rule the articles do not state is invented_policy. The reply answers the specific question instead of reciting unrelated parts of an article (otherwise unanswered_question or unclear)."
 }
