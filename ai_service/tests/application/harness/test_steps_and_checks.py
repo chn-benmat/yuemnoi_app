@@ -75,6 +75,12 @@ def test_schema_field_names_and_article_ids_are_cleaned(text, cleaned):
     assert clean_user_text(text, ("345",), ("payment.methods", "policy.fees")) == cleaned
 
 
+def test_article_id_cleanup_handles_narrow_no_break_spaces():
+    # live 2026-12-01: โมเดลใช้ U+202F ระหว่างคำกับรหัส ระบบเดิมลบแค่รหัสและเหลือ "(ดูบทความ  )"
+    text = "ชำระด้วยเงินสดหรือพร้อมเพย์ (ดูบทความ payment.methods). ค่าปรับ 100 บาท"
+    assert clean_user_text(text, (), ("payment.methods",)) == "ชำระด้วยเงินสดหรือพร้อมเพย์. ค่าปรับ 100 บาท"
+
+
 def test_article_id_cleanup_keeps_the_facts_in_the_same_parentheses():
     # code review 2026-12-01: เดิมลบทั้งวงเล็บ ค่าปรับที่ผู้ใช้ถามจึงหายไปด้วย
     text = "ค่าปรับคืนช้า (ตาม policy.late_return คิดวันละ 100 บาท) จ่ายเมื่อคืน"

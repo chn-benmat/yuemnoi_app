@@ -114,6 +114,31 @@ async def test_repair_that_introduces_wrong_fact_falls_back_to_first_draft():
     assert response.response == "ร่างแรก"
 
 
+async def test_repaired_draft_with_more_problems_loses_to_the_first_draft():
+    # live 2026-12-01: รอบแก้ตอบ "รายการต่อไปนี้อยู่ในงบ" แล้วไม่มีรายการ แต่ถูกเผยแพร่เพราะไม่มีปัญหาที่ปัดตก
+    llm = FakeLLM([understanding(), draft("ร่างแรก"), verdict("unclear"), draft("ร่างที่แก้แต่แย่กว่า"),
+                   verdict("missing_alternatives", unanswered=True)])
+    response = await make_harness(llm).execute(make_request())
+    assert response.response == "ร่างแรก"
+
+
+async def test_repaired_draft_with_fewer_problems_is_published():
+    llm = FakeLLM([understanding(), draft("ร่างแรก"), verdict("unclear", "voice"), draft("ร่างที่แก้"),
+                   verdict("voice")])
+    assert (await make_harness(llm).execute(make_request())).response == "ร่างที่แก้"
+
+
+async def test_reviewer_gets_each_recommended_listing_with_what_it_says():
+    items = MemoryItems([make_item("bag", category="อื่น ๆ", name="กระเป๋าหลุยส์ รุ่นClassic",
+                                   description="มีตำหนิเล็กน้อยตรงสายสะพายและซิป")])
+    text = "- **กระเป๋าหลุยส์ รุ่นClassic** – สายสะพายและซิปทนทาน\n- ใช้ไปทะเลได้"
+    llm = FakeLLM([understanding(), draft(text, picks=[("bag", "alternative")]), verdict()])
+    await make_harness(llm, items).execute(make_request("ไปทะเลเช่าอะไรดี"))
+    [claim] = _payload(llm, 2)["automatic_checks"]["listing_claims"]
+    assert claim["listing_says"] == "มีตำหนิเล็กน้อยตรงสายสะพายและซิป"
+    assert claim["reply_says"] == ["กระเป๋าหลุยส์ รุ่นClassic** – สายสะพายและซิปทนทาน"]
+
+
 async def test_repair_failure_publishes_first_draft_only_without_blocking_issue():
     failure = AllLLMProvidersExhaustedException(code="deadline_exceeded")
     llm = FakeLLM([understanding(), draft("ร่างแรก"), verdict("unclear"), failure])
@@ -242,12 +267,16 @@ async def test_budget_per_unit_reports_how_far_over_each_listing_is():
     assert records["light"]["within_budget"] is False and records["light"]["over_budget_by"] == "100 บาทต่อวัน"
 
 
-async def test_cards_the_answer_never_names_are_dropped_before_review():
+async def test_cards_the_answer_never_names_are_dropped_and_sent_to_repair():
     # live 2026-12-01: ถามรถตู้ ได้การ์ดเต็นท์ทั้งที่ข้อความไม่เอ่ยถึงเต็นท์เลย
-    llm = FakeLLM([understanding(), draft("ตอนนี้ไม่มีรถตู้ให้เช่า ลองดู **Samsung Galaxy S26** ได้",
-                                          picks=[("tent", "alternative"), ("phone", "alternative")]), verdict()])
+    # และ "เริ่มทำ YouTube" ได้คำตอบที่ไม่มีสินค้าเลย เพราะการ์ดถูกตัดเงียบ ๆ
+    text = "ตอนนี้ไม่มีรถตู้ให้เช่า ลองดู **Samsung Galaxy S26** ได้"
+    llm = FakeLLM([understanding(), draft(text, picks=[("tent", "alternative"), ("phone", "alternative")]), verdict(),
+                   draft(text, picks=[("phone", "alternative")]), verdict()])
     response = await make_harness(llm).execute(make_request("มีรถตู้ไหม"))
     assert [item["item_id"] for item in _payload(llm, 2)["draft"]["items"]] == ["phone"]
+    issues = _payload(llm, 3)["review_feedback"]["issues"]
+    assert any("เต็นท์เดินป่า" in issue["problem"] for issue in issues)
     assert [item.id for item in response.items] == ["phone"]
 
 
@@ -274,8 +303,9 @@ async def test_review_payload_reports_budget_period_only_when_a_budget_exists():
 async def test_shortened_thai_name_keeps_its_card_but_shared_words_do_not():
     items = MemoryItems([make_item("bag", category="อื่น ๆ", name="กระเป๋าเดินทางแบบมีล้อเคลื่อนที่ได้"),
                          make_item("sound", category="เครื่องเสียง", name="ชุดรวมเครื่องเสียง พร้อมใช้งาน")])
-    llm = FakeLLM([understanding(), draft("แนะนำ **กระเป๋าเดินทาง** ใบนี้ สภาพพร้อมใช้งาน",
-                                          picks=[("bag", "exact"), ("sound", "alternative")]), verdict()])
+    text = "แนะนำ **กระเป๋าเดินทาง** ใบนี้ สภาพพร้อมใช้งาน"
+    llm = FakeLLM([understanding(), draft(text, picks=[("bag", "exact"), ("sound", "alternative")]), verdict(),
+                   draft(text, picks=[("bag", "exact")]), verdict()])
     response = await make_harness(llm, items).execute(make_request("มีกระเป๋าเดินทางไหม"))
     # ชื่อไทยที่ย่อยังได้การ์ด ส่วนคำทั่วไป "พร้อมใช้งาน" ไม่นับว่าเอ่ยถึงชุดเครื่องเสียง
     assert [item.id for item in response.items] == ["bag"]
