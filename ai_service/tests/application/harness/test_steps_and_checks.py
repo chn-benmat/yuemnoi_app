@@ -228,3 +228,10 @@ def test_understand_schema_binds_rental_length_unit_and_forces_null_without_unit
 
 def test_check_user_text_accepts_neutral_thai():
     check_user_text(["ได้เลย มีให้เช่า", "ราคาต่อวันเท่าไร"])
+
+
+def test_reply_with_template_placeholder_is_dropped():
+    # live 2026-12-01 (policy-04): "<ชื่ออุปกรณ์ที่สนใจ>" จากตัวอย่างใน skill หลุดเป็นปุ่มตอบต่อ
+    from app.application.harness.checks import clean_reply
+    assert clean_reply("ขอดูค่าปรับของ <ชื่ออุปกรณ์ที่สนใจ>") == ""
+    assert clean_reply("ราคา < 500 ไหม") == "ราคา < 500 ไหม"

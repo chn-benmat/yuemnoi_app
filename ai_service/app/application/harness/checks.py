@@ -112,8 +112,16 @@ def clean_user_text(text: str, item_ids=(), article_ids=()) -> str:
 
 
 def clean_reply(text: str, item_ids=(), article_ids=()) -> str:
-    """ข้อความตอบต่อแสดงเป็นปุ่ม จึงไม่มีตัวหนาแบบ markdown"""
+    """ข้อความตอบต่อแสดงเป็นปุ่ม จึงไม่มีตัวหนาแบบ markdown
+
+    ปุ่มที่มี placeholder ของตัวอย่างใน skill (เช่น "<ชื่ออุปกรณ์ที่สนใจ>") ถูกทิ้งทั้งปุ่ม เพราะผู้ใช้กดแล้วส่งข้อความที่ไม่มีความหมาย
+    """
+    if _PLACEHOLDER.search(text or ""):
+        return ""
     return clean_user_text(text, item_ids, article_ids).replace("**", "").strip()
+
+
+_PLACEHOLDER = re.compile(r"<[^<>\n]{1,40}>")
 
 
 # คำยี่ห้อ/รุ่นในชื่อที่สั้นกว่านี้ (เช่น "S26" "Pro") ซ้ำกับคำทั่วไปได้ง่าย จึงไม่นับเป็นการเอ่ยถึงสินค้า
