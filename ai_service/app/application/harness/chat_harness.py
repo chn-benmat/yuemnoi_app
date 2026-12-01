@@ -11,7 +11,8 @@ from uuid import uuid4
 
 from app.application.dtos.chat_dto import ChatRequestDTO, ChatResponseDTO
 from app.application.harness.assembly import assemble, ordered_picks, select_flow
-from app.application.harness.checks import clean_reply, clean_user_text, mentions, unverified_amounts
+from app.application.harness.checks import (clean_reply, clean_user_text, listing_claims, mentions,
+                                            unverified_amounts)
 from app.application.harness.evidence import (TurnEvidence, approved_articles, budget_units, catalog_view,
                                               conversation_view, presentation_for)
 from app.application.harness.steps import AnswerStep, ReviewStep, StepResult, UnderstandStep
@@ -19,7 +20,7 @@ from app.application.services.conversation_context import ContextLimits
 from app.core.exceptions import AllLLMProvidersExhaustedException, DatabaseException
 from app.domain.entities.item import Item
 from app.domain.entities.search_source import SearchOutcome
-from app.domain.entities.turn import AnswerDraft, ReviewVerdict, TurnUnderstanding
+from app.domain.entities.turn import AnswerDraft, ReviewIssue, ReviewVerdict, TurnUnderstanding
 from app.domain.exceptions import GuidanceGenerationError
 from app.domain.interfaces.chat_diagnostics import record_diagnostic
 
@@ -29,6 +30,24 @@ _TASK_SKILLS = {"catalog": "catalog", "app_help": "app_help", "web_research": "w
 _REPAIR_CALLS = 2
 # ชื่อสินค้าต่อหมวดที่ขั้นเข้าใจคำถามเห็น พอให้รู้ว่าหมวดมีของชนิดใด โดยไม่ส่งรายละเอียดทั้งร้าน
 _OVERVIEW_NAMES_PER_CATEGORY = 8
+# น้ำหนักใช้เทียบร่างแรกกับร่างที่แก้ (ทั้งสองไม่มีปัญหาที่ปัดตก): ไม่ตอบคำถาม/ไม่มีทางเลือกหนักกว่าเรื่องรูปแบบ
+_ISSUE_WEIGHTS = {"wrong_fact": 100, "invented_policy": 100, "unanswered_question": 5, "missing_alternatives": 5,
+                  "irrelevant_item": 2, "voice": 1, "unclear": 1}
+_UNANSWERED_WEIGHT = 5
+# การ์ดที่ถูกตัดเพราะข้อความไม่เอ่ยชื่อ = คำแนะนำหายไปจากคำตอบ จึงหนักเท่าการไม่ตอบคำถาม
+_UNNAMED_CARDS_PROBLEM = "Listings were chosen as cards but the reply never names them, so their cards were removed: "
+
+
+def _severity(verdict: ReviewVerdict) -> int:
+    score = sum(_ISSUE_WEIGHTS[issue.kind] for issue in verdict.issues)
+    score += sum(_UNANSWERED_WEIGHT for issue in verdict.issues if issue.problem.startswith(_UNNAMED_CARDS_PROBLEM))
+    return score + _UNANSWERED_WEIGHT * sum(not entry.answered for entry in verdict.coverage)
+
+
+def _unnamed_cards_issue(names: list[str]) -> ReviewIssue:
+    return ReviewIssue(kind="unclear", quote="", problem=_UNNAMED_CARDS_PROBLEM + ", ".join(names),
+                       fix="Name each listing you recommend in the reply with its exact name and why it fits the "
+                           "need, or leave it out of items if it does not fit.")
 
 
 class ChatHarness:
@@ -105,6 +124,7 @@ class ChatHarness:
     def _review_payload(self, request, conversation, understanding: TurnUnderstanding, evidence: TurnEvidence,
                         draft: AnswerDraft, whole_shop: bool) -> dict:
         names = {item.id: item.name for item in evidence.items}
+        items = {item.id: item for item in evidence.items}
         return {
             "current_message": request.effective_message,
             "conversation": conversation,
@@ -124,6 +144,10 @@ class ChatHarness:
             "automatic_checks": {
                 "amounts_not_found_in_evidence": unverified_amounts(
                     draft.answer, evidence.evidence_numbers(request), evidence.rates()),
+                # ประโยคที่พูดถึงสินค้าแต่ละชิ้นคู่กับคำอธิบายในประกาศ ให้ผู้ตรวจจับสเปก/สภาพที่ประกาศไม่ได้ระบุหรือขัดกัน
+                "listing_claims": listing_claims(draft.answer, [
+                    {"name": names[pick.item_id], "description": items[pick.item_id].description,
+                     "damage_terms": items[pick.item_id].damage_terms} for pick in draft.items]),
                 # ผู้ใช้ไม่ได้บอกว่างบเป็นต่อชั่วโมงหรือต่อวัน ร่างที่ระบุช่วงเวลาเองถือว่าเดา
                 "budget_period_stated_by_user": (None if understanding.budget is None
                                                  else evidence.budget_basis() != "period_unknown")},
@@ -186,12 +210,13 @@ class ChatHarness:
         ids = {"item_ids": evidence.item_ids,
                "available_ids": frozenset(item.id for item in evidence.items if item.is_available),
                "article_ids": evidence.article_ids, "web_ids": tuple(evidence.web)}
-        first = self._tidy(await self._answer.run(self._answer.request(payload, skills, ids)), evidence)
+        first, first_dropped = self._tidy(await self._answer.run(self._answer.request(payload, skills, ids)),
+                                          evidence)
         # ให้ cascade จองโควตารอบแก้ไว้ก่อนรู้ผลตรวจ ด้วย prompt ที่ใหญ่ราวรอบแก้จริง
         recovery = self._answer.request(payload, skills, ids,
                                         feedback=self._feedback_reserve(understanding, first.output))
         verdict = await self._check(request, conversation, understanding, evidence, first, whole_shop, skills,
-                                    recovery)
+                                    recovery, first_dropped)
         if not verdict.needs_repair:
             return first.output
         remaining = self._guard.remaining_logical_calls() if self._guard else None
@@ -199,16 +224,20 @@ class ChatHarness:
             return self._accept_or_reject(first.output, verdict)
         feedback = {**verdict.feedback(), "previous_draft": first.output.model_dump(mode="json")}
         try:
-            second = self._tidy(await self._answer.run(
+            second, second_dropped = self._tidy(await self._answer.run(
                 self._answer.request(payload, skills, ids, feedback=feedback), repair=True), evidence)
             second_verdict = await self._check(request, conversation, understanding, evidence, second, whole_shop,
-                                               skills, None)
+                                               skills, None, second_dropped)
         except (AllLLMProvidersExhaustedException, GuidanceGenerationError):
             # รอบแก้ทำไม่สำเร็จ ร่างแรกที่ไม่มีข้อเท็จจริงผิดยังเผยแพร่ได้ ถ้ามีต้องรายงาน error ตามจริง
             if verdict.blocking:
                 raise
             return first.output
         if not second_verdict.blocking:
+            # live 2026-12-01: รอบแก้เขียน "รายการต่อไปนี้อยู่ในงบ" แล้วไม่มีรายการ แต่ถูกเผยแพร่เพราะไม่มีปัญหาที่ปัดตก
+            # จึงเลือกร่างที่ผู้ตรวจพบปัญหาน้อยกว่า เมื่อร่างแรกก็ไม่มีข้อเท็จจริงผิด
+            if not verdict.blocking and _severity(verdict) < _severity(second_verdict):
+                return first.output
             return second.output
         if not verdict.blocking:
             # ร่างที่แก้แล้วกลับมีข้อเท็จจริงผิด ร่างแรกที่ไม่มีปัญหาร้ายแรงจึงปลอดภัยกว่า
@@ -216,11 +245,15 @@ class ChatHarness:
         return self._accept_or_reject(second.output, second_verdict)
 
     async def _check(self, request, conversation, understanding, evidence, written: StepResult, whole_shop, skills,
-                     recovery) -> ReviewVerdict:
+                     recovery, dropped: list[str]) -> ReviewVerdict:
         review_request = self._review.request(
             self._review_payload(request, conversation, understanding, evidence, written.output, whole_shop), skills)
         reviewed = await self._review.run(review_request, written.provenance, recovery)
         verdict: ReviewVerdict = reviewed.output
+        if dropped:
+            # การ์ดที่ผู้เขียนเลือกแต่ไม่เอ่ยชื่อถูกตัดไปแล้ว ผู้ตรวจไม่เห็น จึงต้องแจ้งรอบแก้เองแทนการตัดเงียบ ๆ
+            # (live 2026-12-01: "เริ่มทำ YouTube ต้องเช่าอะไร" ได้คำตอบที่ไม่มีสินค้าหรือการ์ดเลย)
+            verdict = verdict.model_copy(update={"issues": [*verdict.issues, _unnamed_cards_issue(dropped)]})
         record_diagnostic("review", provider=reviewed.provenance.provider, model=reviewed.provenance.model,
                           review={"blocking": bool(verdict.blocking),
                                   "issues": [{"kind": issue.kind} for issue in verdict.issues]})
@@ -239,12 +272,13 @@ class ChatHarness:
                 "previous_draft": draft.model_dump(mode="json")}
 
     @staticmethod
-    def _tidy(written: StepResult, evidence: TurnEvidence) -> StepResult:
+    def _tidy(written: StepResult, evidence: TurnEvidence) -> tuple[StepResult, list[str]]:
         """แก้รูปแบบที่แก้เองได้ก่อนถึงผู้ตรวจ ผู้ตรวจจึงตัดสินจากข้อความเดียวกับที่ผู้ใช้จะเห็น
 
         - ลบรหัสสินค้า รหัสแหล่งเว็บ คำลงท้ายระบุเพศ และวรรคตอน fullwidth
         - การ์ดต้องเป็นของที่ข้อความพูดถึง ตัดการ์ดที่ไม่ถูกเอ่ยถึงแทนการปฏิเสธร่าง
           (การบังคับอ้างชื่อแบบปฏิเสธเคยเป็นต้นเหตุหลักของ structured_output_invalid)
+          และคืนชื่อที่ถูกตัด ให้ harness ส่งเป็นข้อเสนอแก้ในรอบแก้
         """
         draft: AnswerDraft = written.output
         ids = evidence.item_ids
@@ -255,8 +289,9 @@ class ChatHarness:
         names = {item.id: item.name for item in evidence.items}
         kept = [pick for pick in draft.items
                 if mentions(answer, names[pick.item_id], [name for key, name in names.items() if key != pick.item_id])]
+        dropped = [names[pick.item_id] for pick in draft.items if pick not in kept]
         cleaned = draft.model_copy(update={"answer": answer, "suggested_replies": replies, "items": kept})
-        return StepResult(cleaned, written.provenance)
+        return StepResult(cleaned, written.provenance), dropped
 
     @staticmethod
     def _accept_or_reject(draft: AnswerDraft, verdict: ReviewVerdict) -> AnswerDraft:

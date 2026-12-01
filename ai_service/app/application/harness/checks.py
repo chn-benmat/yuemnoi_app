@@ -53,6 +53,7 @@ def strip_internal_references(text: str) -> str:
 
 # วรรคตอนแบบ fullwidth (เช่น "；") หลุดมาจากโมเดลได้ แปลงเป็นตัวปกติเพื่อให้อ่านเป็นภาษาไทยได้ตามปกติ
 _FULLWIDTH = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
+_SPACES = {0x00A0: " ", 0x202F: " ", 0x2007: " ", 0x200B: None}
 
 
 # ชื่อฟิลด์ของ schema ที่ผู้เขียนเผลอคัดลอกลงข้อความ เช่น (match=alternative, reason="...")
@@ -74,6 +75,8 @@ def _strip_identifier(text: str, identifier: str, *, labels: str) -> str:
     token = re.escape(identifier)
     text = re.sub(r"[ \t]*(?:" + labels + r")?[ \t]*[:#]?[ \t]*(?<![\w.])" + token + r"(?![\w.])[ \t]*[,;]?",
                   " ", text)
+    # คำนำหน้าที่ไม่มีรหัสต่อท้ายแล้วและอยู่ลำพังในวงเล็บ เช่น "(ดูบทความ )" ถือเป็นวงเล็บว่าง
+    text = re.sub(r"([(\[])\s*(?:" + labels + r")\s*([)\]])", r"\1\2", text)
     text = _EMPTY_GROUP.sub("", text)
     # วงเล็บที่เหลือเนื้อหาให้ชิดขอบวงเล็บตามปกติ
     return re.sub(r"([(\[])[ \t]+", r"\1", text)
@@ -81,7 +84,8 @@ def _strip_identifier(text: str, identifier: str, *, labels: str) -> str:
 
 def clean_user_text(text: str, item_ids=(), article_ids=()) -> str:
     """แก้รูปแบบที่แก้เองได้แทนการปฏิเสธร่าง: รหัสภายใน ชื่อฟิลด์ schema รหัสแหล่งเว็บ คำลงท้ายระบุเพศ วรรคตอน fullwidth"""
-    text = (text or "").translate(_FULLWIDTH)
+    # ช่องว่างพิเศษ (non-breaking/narrow) ทำให้ pattern ที่จับช่องว่างปกติพลาดจนเหลือเศษ เช่น "(ดูบทความ  )"
+    text = (text or "").translate(_FULLWIDTH).translate(_SPACES)
     text = _SCHEMA_GROUP.sub("", text)
     text = _SCHEMA_PAIR.sub("", text)
     text = _MATCH_LABEL.sub("", text)
@@ -89,7 +93,7 @@ def clean_user_text(text: str, item_ids=(), article_ids=()) -> str:
         # รหัสสินค้าเป็นตัวเลขที่ซ้ำกับราคาได้ จึงลบเฉพาะเมื่อมีคำว่า id/รหัส กำกับในวงเล็บ
         text = re.sub(r"\s*[(\[]\s*(?:id|ID|Id|รหัส(?:สินค้า)?)\s*[:#]?\s*" + re.escape(item_id) + r"\s*[)\]]", "", text)
     for article_id in article_ids:
-        text = _strip_identifier(text, article_id, labels="ตามบทความ|บทความ|อ้างอิง|ตาม")
+        text = _strip_identifier(text, article_id, labels="ดูบทความ|ตามบทความ|บทความ|อ้างอิง|ตาม|ดู")
     return strip_internal_references(_GENDERED_PARTICLE.sub("", text))
 
 
@@ -124,6 +128,28 @@ def mentions(text: str, name: str, others=()) -> bool:
     return any(len(word) >= _NAME_WORD_CHARACTERS and re.search(r"[a-z0-9]", word) and word in text
                and not any(word in other.split() for other in other_names)
                for word in name.split())
+
+
+# แบ่งคำตอบเป็นข้อความย่อยตามบรรทัด หัวข้อย่อย และจุดจบประโยค เพื่อจับว่าข้อความไหนพูดถึงสินค้าชิ้นใด
+_STATEMENT_SPLIT = re.compile(r"\n+|(?<=[.!?])\s+|\s+[-•]\s+|\s+–\s+(?=\*\*)")
+
+
+def listing_claims(text: str, listings: list[dict]) -> list[dict]:
+    """ประโยคในคำตอบที่พูดถึงสินค้าแต่ละชิ้น จับคู่กับสิ่งที่ประกาศระบุจริง ให้ผู้ตรวจเทียบทีละชิ้น
+
+    เป็นการเทียบชื่อสินค้าแบบสตริงเพื่อจัดหลักฐาน ผู้ตรวจอิสระเป็นผู้ตัดสินว่าคำอ้างขัดกับประกาศหรือไม่
+    listings: [{"name", "description", "damage_terms"}] ของสินค้าที่ร่างแนะนำ
+    """
+    statements = [part.strip(" -•*") for part in _STATEMENT_SPLIT.split(text or "") if part.strip(" -•*")]
+    names = [listing["name"] for listing in listings]
+    claims = []
+    for listing in listings:
+        others = [name for name in names if name != listing["name"]]
+        about = [statement for statement in statements if mentions(statement, listing["name"], others)]
+        if about:
+            claims.append({"listing": listing["name"], "listing_says": listing["description"],
+                           "damage_terms": listing["damage_terms"], "reply_says": about})
+    return claims
 
 
 def _decimal(raw: str) -> Decimal | None:
