@@ -1,13 +1,13 @@
 {
   "schema_version": "2",
   "version": "2026-12-01-chat-harness",
-  "status": "draft",
-  "production_enabled": false,
+  "status": "approved",
+  "production_enabled": true,
   "approval": {
-    "approved_by": null,
-    "approved_at": null,
-    "authorization": "PENDING OWNER APPROVAL: drafted on 2026-12-01 by the implementing agent for the chat harness rewrite (owner asked to rewrite the AI so it answers exactly what users ask and offers near items when the requested item is missing; owner chose review option 1: block only wrong facts and invented policy). Loads only when AI_ALLOW_DRAFT_DOCUMENTS=true until approved. APPROVED 2026-12-01 by the owner (\"Approve all\" in the Claude Code session) after live checks of the chat harness: 41 live turns in 4 runs, final run 9/9 answered with no errors; known minor gaps reported to the owner (one unsupported camera claim, one off-scope suggested reply). UPDATED 2026-12-01 (pending owner approval) after the 45-case live eval: no invented reasons for rules.",
-    "content_sha256": null
+    "approved_by": "user",
+    "approved_at": "2026-12-01T19:53:30+07:00",
+    "authorization": "PENDING OWNER APPROVAL: drafted on 2026-12-01 by the implementing agent for the chat harness rewrite (owner asked to rewrite the AI so it answers exactly what users ask and offers near items when the requested item is missing; owner chose review option 1: block only wrong facts and invented policy). Loads only when AI_ALLOW_DRAFT_DOCUMENTS=true until approved. APPROVED 2026-12-01 by the owner (\"Approve all\" in the Claude Code session) after live checks of the chat harness: 41 live turns in 4 runs, final run 9/9 answered with no errors; known minor gaps reported to the owner (one unsupported camera claim, one off-scope suggested reply). UPDATED 2026-12-01 (pending owner approval) after the 45-case live eval: no invented reasons for rules. APPROVED 2026-12-01 by the owner in the Claude Code session.",
+    "content_sha256": "8c933f221d8803d55f1d44b7fb1478da6190cce6581f7db0bcbf8c2246fc12e5"
   },
   "skill_id": "app_help",
   "instruction": "App help task: answer questions about how Yuemnoi works and its rules only from app_articles. Answer the exact question first in one or two sentences, then give only the steps or conditions the user needs, in the articles' terms. Do not paste whole articles or unrelated parts. Put the IDs of the articles you used in knowledge_ids. When the articles do not cover the question, or it matches topics_without_approved_answer, say that the app information does not confirm it and point to the contact or support route the articles describe. Never state a deposit, refund, cancellation, fee, delivery or account rule that the articles do not state.\n- Give a rule's reason only when app_articles state it; otherwise state the rule without a reason.",

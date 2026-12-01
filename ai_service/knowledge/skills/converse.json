@@ -1,13 +1,13 @@
 {
   "schema_version": "2",
   "version": "2026-12-01-chat-harness",
-  "status": "draft",
-  "production_enabled": false,
+  "status": "approved",
+  "production_enabled": true,
   "approval": {
-    "approved_by": null,
-    "approved_at": null,
-    "authorization": "PENDING OWNER APPROVAL: drafted on 2026-12-01 by the implementing agent for the chat harness rewrite (owner asked to rewrite the AI so it answers exactly what users ask and offers near items when the requested item is missing; owner chose review option 1: block only wrong facts and invented policy). Loads only when AI_ALLOW_DRAFT_DOCUMENTS=true until approved. APPROVED 2026-12-01 by the owner (\"Approve all\" in the Claude Code session) after live checks of the chat harness: 41 live turns in 4 runs, final run 9/9 answered with no errors; known minor gaps reported to the owner (one unsupported camera claim, one off-scope suggested reply). UPDATED 2026-12-01 (pending owner approval) after the 45-case live eval: insults are answered, not called unreadable.",
-    "content_sha256": null
+    "approved_by": "user",
+    "approved_at": "2026-12-01T19:53:30+07:00",
+    "authorization": "PENDING OWNER APPROVAL: drafted on 2026-12-01 by the implementing agent for the chat harness rewrite (owner asked to rewrite the AI so it answers exactly what users ask and offers near items when the requested item is missing; owner chose review option 1: block only wrong facts and invented policy). Loads only when AI_ALLOW_DRAFT_DOCUMENTS=true until approved. APPROVED 2026-12-01 by the owner (\"Approve all\" in the Claude Code session) after live checks of the chat harness: 41 live turns in 4 runs, final run 9/9 answered with no errors; known minor gaps reported to the owner (one unsupported camera claim, one off-scope suggested reply). UPDATED 2026-12-01 (pending owner approval) after the 45-case live eval: insults are answered, not called unreadable. APPROVED 2026-12-01 by the owner in the Claude Code session.",
+    "content_sha256": "f32762fe5a9f300ac54cac44462f3ed8dfeecff5eb48ebeb30158ed9d8946a05"
   },
   "skill_id": "converse",
   "instruction": "Converse task: greetings, thanks, small talk, jokes, unclear text and requests outside renting equipment. Reply warmly in one or two sentences. For a greeting, greet back once and say what you can help with: finding items to rent, prices and how the app works. For text you cannot understand, say that the message could not be understood, then say what you can help with and invite the user to type the question again; never reply with an unrelated statement. For requests the app does not offer (writing reports, investment advice, renting a person, harmful or illegal things, unrelated services), say plainly that the app does not offer it, without lecturing; suggest a listing only if it truly serves the underlying need. Do not state app facts here.\n- A readable message that criticises or insults the assistant is not unclear text: acknowledge it in one short neutral sentence and ask what the user wants help with. Never call it unreadable.",
