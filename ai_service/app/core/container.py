@@ -49,7 +49,7 @@ class Container:
             max_items=settings.GUIDANCE_MAX_ITEMS, max_alternatives=settings.GUIDANCE_MAX_ALTERNATIVES,
             temperature=settings.GUIDANCE_TEMPERATURE,
             catalog_limit=runtime.retrieve.max_candidates, search_results=runtime.search.max_results,
-            execution_guard=self.execution_guard)
+            execution_guard=self.execution_guard, claim_check=settings.GUIDANCE_CLAIM_CHECK)
 
     async def start(self):
         await self.item_repository.start()

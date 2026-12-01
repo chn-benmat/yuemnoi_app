@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     GUIDANCE_MAX_ITEMS: int = Field(default=3, ge=1)
     # จำนวนของทางเลือก (match=alternative) สูงสุดต่อคำตอบ แยกจากจำนวนการ์ดรวม
     GUIDANCE_MAX_ALTERNATIVES: int = Field(default=2, ge=0)
+    # ขั้นตรวจคำอ้างต่อประกาศ ปิดไว้ (เจ้าของเลือก 2026-12-01): live 45 เคสทำให้ปัดตกจน error 2 เคส
+    # และยังจับคำอ้างกล้องได้ไม่สม่ำเสมอ เปิดได้ด้วย env เมื่อแก้แนวทางแล้ว
+    GUIDANCE_CLAIM_CHECK: bool = False
     GUIDANCE_GENERATION_ATTEMPTS: int = Field(default=2, ge=1)
     GUIDANCE_TEMPERATURE: float = Field(default=0.1, ge=0, le=2)
     STRUCTURED_MAX_OUTPUT_TOKENS: int = Field(default=3000, ge=1)
