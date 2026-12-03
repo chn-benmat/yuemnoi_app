@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
+  allowedDevOrigins: ["chn.tail38bb18.ts.net"],
   async headers() {
     return [
       {
